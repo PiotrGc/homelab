@@ -1,0 +1,10 @@
+# Secrets et config locale : jamais dans le dépôt
+.env
+.env.*
+!.env.example
+secrets/
+
+# Sauvegardes des volumes
+backups/
+*.tar
+*.tar.gz
