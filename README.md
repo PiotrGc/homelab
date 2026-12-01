@@ -7,7 +7,7 @@ Ce dépôt ne contient que la configuration : `compose.yaml`, `Caddyfile`, la co
 Projet d'apprentissage, pour maîtriser les outils du cloud : conteneurs, réseau, reverse proxy, CI/CD, monitoring, VPN.
 
 ## État
-Le cadrage est fait et le plan est validé. La mise en place commence quand kv-go sera terminé.
+kv-go est terminé : la mise en place a commencé le 01/12/2026.
 
 - [ ] **V0.0** : Docker en mode rootless sur Arch
 - [ ] **V0.1** : serveur-http dans une image `scratch` durcie (non root, système de fichiers en lecture seule, aucune capacité Linux)
@@ -17,6 +17,36 @@ Le cadrage est fait et le plan est validé. La mise en place commence quand kv-g
 - [ ] **V0.5** : monitoring avec Prometheus, node-exporter et Grafana (configurés en fichiers)
 - [ ] **V0.6** : accès depuis le téléphone par Tailscale
 - [ ] **V1.0** : sauvegardes testées, et une reconstruction complète depuis zéro avec ce README
+
+## 1. Installer Docker en mode rootless (Arch Linux)
+Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
+
+```sh
+# Paquets officiels : le moteur, RootlessKit (le faux root du démon) et slirp4netns (le réseau des conteneurs).
+sudo pacman -S --needed docker rootlesskit slirp4netns base-devel git
+
+# Le démon root doit rester éteint. pacman ne l'active pas : cette ligne le garantit.
+sudo systemctl disable --now docker.service docker.socket
+
+# Le paquet AUR qui fournit les unités systemd « utilisateur ». Lire le PKGBUILD AVANT makepkg.
+git clone https://aur.archlinux.org/docker-rootless-extras.git ~/aur/docker-rootless-extras
+cd ~/aur/docker-rootless-extras && less PKGBUILD && makepkg -si && cd -
+
+# Une plage de 65 536 UID et GID « subordonnés » : root dans un conteneur sera l'un d'eux sur l'hôte.
+grep "^$USER:" /etc/subuid /etc/subgid \
+  || sudo usermod --add-subuids 231072-296607 --add-subgids 231072-296607 "$USER"
+
+# Le démon démarre avec ma session, et le « linger » lance cette session dès le boot.
+systemctl --user enable --now docker.service
+sudo loginctl enable-linger "$USER"
+
+# Le client parle au démon rootless (le contexte est gardé dans ~/.docker, quel que soit le shell).
+docker context create rootless --docker "host=unix://$XDG_RUNTIME_DIR/docker.sock"
+docker context use rootless
+
+# Les tests de passage : 0 échec attendu.
+bash scripts/verifier-v0.0.sh
+```
 
 ## Architecture prévue
 ```mermaid
