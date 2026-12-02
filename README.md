@@ -9,7 +9,7 @@ Projet d'apprentissage, pour maîtriser les outils du cloud : conteneurs, résea
 ## État
 kv-go est terminé : la mise en place a commencé le 01/12/2026.
 
-- [ ] **V0.0** : Docker en mode rootless sur Arch
+- [x] **V0.0** : Docker en mode rootless sur Arch
 - [ ] **V0.1** : serveur-http dans une image `scratch` durcie (non root, système de fichiers en lecture seule, aucune capacité Linux)
 - [ ] **V0.2** : GitHub Actions construit l'image et la publie sur GHCR à chaque tag
 - [ ] **V0.3** : Docker Compose rassemble serveur-http et kv-go, avec un volume pour le journal AOF de kv-go
