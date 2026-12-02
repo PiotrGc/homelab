@@ -10,8 +10,8 @@ Projet d'apprentissage, pour maîtriser les outils du cloud : conteneurs, résea
 kv-go est terminé : la mise en place a commencé le 01/12/2026.
 
 - [x] **V0.0** : Docker en mode rootless sur Arch
-- [ ] **V0.1** : serveur-http dans une image `scratch` durcie (non root, système de fichiers en lecture seule, aucune capacité Linux)
-- [ ] **V0.2** : GitHub Actions construit l'image et la publie sur GHCR à chaque tag
+- [x] **V0.1** : serveur-http dans une image `scratch` durcie (non root, système de fichiers en lecture seule, aucune capacité Linux)
+- [x] **V0.2** : GitHub Actions construit l'image et la publie sur GHCR à chaque tag
 - [ ] **V0.3** : Docker Compose rassemble serveur-http et kv-go, avec un volume pour le journal AOF de kv-go
 - [ ] **V0.4** : Caddy en reverse proxy, seule porte d'entrée HTTP
 - [ ] **V0.5** : monitoring avec Prometheus, node-exporter et Grafana (configurés en fichiers)
