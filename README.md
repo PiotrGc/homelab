@@ -48,6 +48,31 @@ docker context use rootless
 bash scripts/verifier-v0.0.sh
 ```
 
+## 2. Lancer les services
+`compose.yaml` lance serveur-http et kv-go, durcis et publiés sur `127.0.0.1` seulement.
+
+```sh
+# Compose, et valkey pour son client valkey-cli (le service valkey reste éteint).
+sudo pacman -S --needed docker-compose valkey
+
+# Le dossier à partager : mettre son chemin absolu dans .env.
+cp .env.example .env && nano .env
+
+# Le mot de passe de serveur-http. Le fichier est lisible par « nobody » dans le conteneur (644), mais le
+# dossier secrets/ est fermé aux autres comptes du PC (700).
+mkdir -p secrets && chmod 700 secrets
+openssl rand -hex 16 > secrets/serveur_http_password && chmod 644 secrets/serveur_http_password
+
+docker compose up -d
+
+# Les tests de passage : 0 échec attendu. Ils arrêtent puis relancent les services.
+bash scripts/verifier-v0.3.sh
+```
+
+serveur-http : <http://127.0.0.1:8080> (n'importe quel nom d'utilisateur, le mot de passe de `secrets/`). kv-go : `valkey-cli -p 6380`.
+
+`docker compose down` garde les données de kv-go. **`docker compose down -v` les efface.**
+
 ## Architecture prévue
 ```mermaid
 flowchart LR

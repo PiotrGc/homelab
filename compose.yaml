@@ -1,0 +1,66 @@
+# Le homelab : un seul « docker compose up -d » lance serveur-http et kv-go, en Docker rootless.
+# Utilisé par : moi, et scripts/verifier-v0.3.sh (les tests de passage).
+# Ne contient aucun secret : le mot de passe est dans secrets/ et le chemin du dossier partagé dans .env,
+# tous les deux ignorés par Git. Marche à suivre : section 2 du README.
+name: homelab
+
+# Les verrous communs à tous les services, écrits une seule fois. « x- » : Compose ignore ce bloc, et
+# « &durci » lui donne un nom que chaque service reprend avec « <<: *durci » (une ancre YAML).
+x-durci: &durci
+  # Revient seul après un crash ou au démarrage d'Arch, sauf si je l'ai arrêté moi-même.
+  restart: unless-stopped
+  # nobody : aucun droit. Déjà dans les images, répété ici pour ne pas dépendre d'elles.
+  user: "65534:65534"
+  # Le système de fichiers du conteneur est en lecture seule : un intrus ne peut rien y déposer.
+  read_only: true
+  # Aucune « capacité » Linux (les morceaux des droits de root).
+  cap_drop: [ALL]
+  # Un programme du conteneur ne peut pas gagner de droits en cours de route (setuid).
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  serveur-http:
+    <<: *durci
+    # Version précise, jamais « latest ». Pas la v1.1 : elle ignore SIGTERM, donc « docker stop » la tue.
+    image: ghcr.io/piotrgc/serveur-http:v1.1.1
+    ports:
+      # 127.0.0.1 obligatoire : sans lui, Docker écoute sur toutes les interfaces et contourne le pare-feu.
+      # Ce port disparaîtra à la V0.4 : Caddy sera la seule porte d'entrée.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # Le dossier à partager, en lecture seule (:ro). « :? » arrête Compose avec ce message si .env manque,
+      # au lieu de monter un chemin vide.
+      - "${DOSSIER_PARTAGE:?à définir dans .env, voir .env.example}:/data:ro"
+    # Monté dans /run/secrets/serveur_http_password, le chemin que l'image lit par défaut.
+    secrets: [serveur_http_password]
+    # Même valeur pour les deux : pas de swap en plus de la limite.
+    mem_limit: 64m
+    memswap_limit: 64m
+
+  kv-go:
+    <<: *durci
+    image: ghcr.io/piotrgc/kv-go:v1.1
+    # Reprend les options par défaut de l'image, en y ajoutant -maxmemory (128 Mo au lieu de 256).
+    # -bind 0.0.0.0 : toutes les interfaces DU CONTENEUR, pas celles du PC.
+    command: ["-bind", "0.0.0.0", "-appendfilename", "/data/appendonly.aof", "-maxmemory", "128mb"]
+    environment:
+      # Plafond souple de Go : près de 320 Mio, le ramasse-miettes travaille plus. Sans lui, Go laisse la
+      # mémoire monter vers le double des données, et le noyau tue kv-go avant qu'il refuse une écriture.
+      GOMEMLIMIT: 320MiB
+    ports:
+      # kv-go n'a pas de mot de passe : ce port ne doit JAMAIS quitter 127.0.0.1, ni passer par Tailscale.
+      - "127.0.0.1:6380:6380"
+    volumes:
+      # Le journal AOF vit dans un volume nommé : il survit à « docker compose down » (mais pas à « down -v »).
+      - "kv-go-data:/data"
+    # 384 Mo pour 128 Mo de données : mesuré base pleine, avec le rejeu du journal (rapport V0.3).
+    mem_limit: 384m
+    memswap_limit: 384m
+
+volumes:
+  kv-go-data:
+
+secrets:
+  serveur_http_password:
+    # Un fichier d'une ligne, 12 caractères au moins, modifiable par moi seul (sinon serveur-http refuse de démarrer).
+    file: ./secrets/serveur_http_password
