@@ -1,7 +1,8 @@
-# Le homelab : un seul « docker compose up -d » lance Caddy, serveur-http et kv-go, en Docker rootless.
-# Utilisé par : moi, et scripts/verifier-v0.4.sh (les tests de passage).
-# Ne contient aucun secret : le mot de passe est dans secrets/ et le chemin du dossier partagé dans .env,
-# tous les deux ignorés par Git. Marche à suivre : section 2 du README.
+# Le homelab : un seul « docker compose up -d » lance Caddy, serveur-http, kv-go et le monitoring
+# (Prometheus, node-exporter, Grafana), en Docker rootless.
+# Utilisé par : moi, et scripts/verifier-v0.5.sh (les tests de passage).
+# Ne contient aucun secret : les mots de passe sont dans secrets/ et le chemin du dossier partagé dans .env,
+# tous ignorés par Git. Marche à suivre : section 2 du README.
 name: homelab
 
 # Les verrous communs à tous les services, écrits une seule fois. « x- » : Compose ignore ce bloc, et
@@ -40,7 +41,8 @@ services:
     ports:
       # 127.0.0.1 obligatoire : sans lui, Docker écoute sur toutes les interfaces et contourne le pare-feu.
       - "127.0.0.1:8000:8080"
-    networks: [front, back]
+    # front : son port publié. back : serveur-http. monitoring : Grafana, et Prometheus qui lit ses métriques.
+    networks: [front, back, monitoring]
     mem_limit: 128m
     memswap_limit: 128m
 
@@ -80,6 +82,92 @@ services:
     mem_limit: 384m
     memswap_limit: 384m
 
+  # Lit toutes les 15 s les métriques de node-exporter et de Caddy, et les garde 15 jours.
+  # Sa config : prometheus/prometheus.yml. Aucun port publié : Grafana l'interroge sur le réseau « monitoring ».
+  prometheus:
+    <<: *durci
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Au-delà de 15 jours, les mesures sont effacées : le disque ne se remplit pas.
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - "./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"
+      # Ses mesures survivent à « docker compose down ». Le dossier appartient déjà à nobody dans l'image.
+      - "prometheus-data:/prometheus"
+    networks: [monitoring]
+    mem_limit: 512m
+    memswap_limit: 512m
+
+  # Expose l'état du PC (processeur, mémoire, disque « / ») sur son port 9100, pour Prometheus.
+  node-exporter:
+    <<: *durci
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    command:
+      # Il lit le PC à travers les montages ci-dessous, pas le conteneur.
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host/root
+      # Seul le disque « / » est mesuré : « ^/.+ » exclut tous les autres points de montage, que le montage
+      # non récursif de / ne laisse pas voir (leurs chiffres seraient ceux de « / », donc faux).
+      - --collector.filesystem.mount-points-exclude=^/.+
+      # Sans le réseau de l'hôte (interdit ici), /proc/net décrit le réseau DU CONTENEUR : ces chiffres
+      # seraient faux, on coupe ces collecteurs.
+      - --no-collector.netdev
+      - --no-collector.netstat
+      - --no-collector.sockstat
+      - --no-collector.netclass
+    volumes:
+      # /proc et /sys du PC, en lecture seule : processeur, mémoire, charge.
+      - "/proc:/host/proc:ro"
+      - "/sys:/host/sys:ro"
+      # La racine du PC, en lecture seule et NON récursive : on voit le disque « / », mais pas les systèmes de
+      # fichiers montés dessous, comme /run où vit le socket de Docker.
+      - type: bind
+        source: /
+        target: /host/root
+        read_only: true
+        bind:
+          recursive: disabled
+    networks: [monitoring]
+    mem_limit: 64m
+    memswap_limit: 64m
+
+  # Les tableaux de bord, servis par Caddy sous /grafana/. Source de données et tableau de bord sont des
+  # fichiers du dépôt (grafana/), relus à chaque démarrage : effacer son volume ne les perd pas.
+  grafana:
+    <<: *durci
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+    environment:
+      # Le mot de passe du compte « admin », lu dans le secret au premier démarrage (base de données vide).
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      # Grafana est servi sous /grafana/ par Caddy. L'adresse changera à la V0.6 (Tailscale).
+      GF_SERVER_ROOT_URL: "http://127.0.0.1:8000/grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      # Ni inscription, ni accès anonyme : seul admin entre.
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # Le réseau « monitoring » n'a pas de sortie vers Internet : on coupe ce qui essaierait d'en avoir une.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Les logs sur la sortie standard (docker compose logs grafana), pas dans un fichier.
+      GF_LOG_MODE: console
+    # Un /tmp en mémoire : le reste du système de fichiers est en lecture seule.
+    tmpfs: [/tmp]
+    volumes:
+      # Sa base (comptes, sessions). Le dossier de l'image est en 777 : nobody peut y écrire.
+      - "grafana-data:/var/lib/grafana"
+      - "./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro"
+      - "./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro"
+      - "./grafana/dashboards:/etc/grafana/dashboards:ro"
+    secrets: [grafana_admin_password]
+    networks: [monitoring]
+    mem_limit: 384m
+    memswap_limit: 384m
+
 networks:
   # Le réseau d'entrée : seul Caddy y est, pour que son port soit publié sur le PC.
   front:
@@ -87,12 +175,21 @@ networks:
   # publie aucun port d'un conteneur qui n'est que sur ce réseau, d'où le réseau « front » pour Caddy.
   back:
     internal: true
+  # Le monitoring : Caddy, Prometheus, node-exporter, Grafana. Interne lui aussi, et séparé de « back » :
+  # serveur-http ne voit pas Grafana ni Prometheus, et l'inverse.
+  monitoring:
+    internal: true
   # kv-go reste sur le réseau « default » de Compose, seul : Caddy ne peut pas le joindre.
 
 volumes:
   kv-go-data:
+  prometheus-data:
+  grafana-data:
 
 secrets:
   serveur_http_password:
     # Un fichier d'une ligne, 12 caractères au moins, modifiable par moi seul (sinon serveur-http refuse de démarrer).
     file: ./secrets/serveur_http_password
+  grafana_admin_password:
+    # Le mot de passe du compte admin de Grafana, sans retour à la ligne final (voir le README).
+    file: ./secrets/grafana_admin_password

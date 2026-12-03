@@ -1,0 +1,25 @@
+# La config de Prometheus : quelles cibles il interroge (« scrape »), et à quel rythme.
+# Utilisé par : le service « prometheus » de compose.yaml, qui monte ce fichier en lecture seule.
+# Vérifier après une modification : docker compose exec prometheus promtool check config /etc/prometheus/prometheus.yml
+
+global:
+  # Toutes les 15 s, Prometheus lit la page /metrics de chaque cible et garde les valeurs.
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Prometheus lui-même : savoir s'il va bien (mémoire, nombre de séries, durée des lectures).
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # L'état du PC : processeur, mémoire, disque « / ». Les noms de service sont résolus par le DNS de Docker,
+  # sur le réseau « monitoring ».
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # Le trafic HTTP vu par Caddy : requêtes, codes de réponse, durées. Port 2020, jamais publié sur le PC.
+  - job_name: caddy
+    static_configs:
+      - targets: ["caddy:2020"]

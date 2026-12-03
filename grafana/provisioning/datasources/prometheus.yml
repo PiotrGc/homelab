@@ -1,0 +1,16 @@
+# La source de données de Grafana, créée au démarrage depuis ce fichier (le « provisioning »).
+# Si le volume de Grafana est effacé, elle revient seule : rien n'est configuré à la main dans l'interface.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    # Un identifiant fixe : le tableau de bord (grafana/dashboards/homelab.json) y fait référence.
+    uid: prometheus
+    # « proxy » : c'est le serveur Grafana qui interroge Prometheus, pas le navigateur. Prometheus n'a donc
+    # pas besoin d'être joignable depuis le PC.
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    # Personne ne peut la modifier depuis l'interface : ce fichier fait foi.
+    editable: false

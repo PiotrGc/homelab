@@ -1,0 +1,13 @@
+# Dit à Grafana où trouver les tableaux de bord écrits en fichiers JSON (le « provisioning »).
+# Le dossier grafana/dashboards/ du dépôt est monté en lecture seule sur /etc/grafana/dashboards.
+apiVersion: 1
+
+providers:
+  - name: homelab
+    type: file
+    # Interdit d'enregistrer une modification depuis l'interface : on change le JSON du dépôt, puis on redémarre.
+    allowUiUpdates: false
+    # Un tableau de bord retiré du dossier est aussi retiré de Grafana.
+    disableDeletion: false
+    options:
+      path: /etc/grafana/dashboards

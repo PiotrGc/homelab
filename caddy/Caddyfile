@@ -11,9 +11,18 @@
 	# L'API d'admin (qui peut changer toute la config) reste sur le localhost DU CONTENEUR : c'est la valeur
 	# par défaut, écrite ici pour qu'on la voie. Son port 2019 n'est jamais publié dans compose.yaml.
 	admin localhost:2019
+
+	# Compte les requêtes, les codes de réponse et les durées de chaque site. Servies sur :2020 (en bas).
+	metrics
+
+	# Un nom fixe pour le site principal : ses métriques portent server="web" au lieu de « srv0 », un nom
+	# qui changerait si on ajoutait un site avant lui.
+	servers :8080 {
+		name web
+	}
 }
 
-# Un seul site, sur le port 8080 du conteneur (au-dessus de 1024 : aucun droit spécial pour écouter).
+# Le site principal, sur le port 8080 du conteneur (au-dessus de 1024 : aucun droit spécial pour écouter).
 # compose.yaml le publie sur 127.0.0.1:8000 du PC.
 :8080 {
 	# Une ligne JSON par requête sur la sortie standard : « docker compose logs caddy ».
@@ -22,22 +31,46 @@
 		format json
 	}
 
-	# serveur-http est en lecture seule : il n'attend aucun corps de requête. Au-delà de 1 Mo, Caddy répond 413
-	# sans rien transmettre.
+	# serveur-http n'attend aucun corps de requête, et Grafana seulement de petits JSON. Au-delà de 1 Mo,
+	# Caddy répond 413 sans rien transmettre.
 	request_body {
 		max_size 1MB
 	}
 
-	# Tout le reste part vers serveur-http, trouvé par son nom grâce au DNS interne de Docker. Les en-têtes
-	# passent tels quels : Authorization (le mot de passe), Range (206) et Accept-Encoding (gzip).
-	reverse_proxy serveur-http:8080 {
-		transport http {
-			# Si serveur-http est arrêté, 502 au bout de 2 s au plus, au lieu d'attendre.
-			dial_timeout 2s
-			# serveur-http accepte 10 connexions par IP, et derrière Caddy toutes les requêtes viennent de
-			# la même IP (celle de Caddy). 8 laisse de la marge : au-delà, Caddy fait attendre la requête
-			# au lieu de recevoir un 503.
-			max_conns_per_host 8
+	# « /grafana » sans barre finale : on redirige, sinon Grafana ne reconnaît pas son sous-chemin.
+	redir /grafana /grafana/
+
+	# Grafana, servi sous /grafana/ (il le sait : GF_SERVER_SERVE_FROM_SUB_PATH dans compose.yaml).
+	handle /grafana/* {
+		# Une fois connecté à serveur-http, le navigateur renvoie son mot de passe (en-tête Authorization)
+		# à toutes les pages du site. Grafana le prendrait pour une connexion ratée et répondrait 401 : on
+		# retire l'en-tête. Grafana a sa propre connexion, par cookie.
+		request_header -Authorization
+		reverse_proxy grafana:3000 {
+			transport http {
+				dial_timeout 2s
+			}
 		}
 	}
+
+	# Tout le reste part vers serveur-http, trouvé par son nom grâce au DNS interne de Docker. Les en-têtes
+	# passent tels quels : Authorization (le mot de passe), Range (206) et Accept-Encoding (gzip).
+	handle {
+		reverse_proxy serveur-http:8080 {
+			transport http {
+				# Si serveur-http est arrêté, 502 au bout de 2 s au plus, au lieu d'attendre.
+				dial_timeout 2s
+				# serveur-http accepte 10 connexions par IP, et derrière Caddy toutes les requêtes viennent
+				# de la même IP (celle de Caddy). 8 laisse de la marge : au-delà, Caddy fait attendre la
+				# requête au lieu de recevoir un 503.
+				max_conns_per_host 8
+			}
+		}
+	}
+}
+
+# Les métriques de Caddy, lues par Prometheus toutes les 15 s. Le port 2020 n'est jamais publié sur le PC :
+# seuls les conteneurs des réseaux de Caddy peuvent le joindre.
+:2020 {
+	metrics
 }
