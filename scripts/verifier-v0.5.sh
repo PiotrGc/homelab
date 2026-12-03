@@ -148,6 +148,19 @@ for reseau in homelab_back homelab_monitoring; do
   verifier "$reseau est interne (aucune sortie)" $?
 done
 
+# Les métriques de Caddy : lisibles depuis « monitoring », pas depuis « back » (là où est serveur-http). Un
+# conteneur jetable fait l'essai, avec l'image de Prometheus déjà téléchargée (elle a wget) et sans aucun droit.
+image_prom=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q prometheus)" 2>/dev/null)
+essai_metriques() {
+  docker run --rm --network "$1" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+    --entrypoint wget "$image_prom" -qO- -T 3 http://caddy:2020/metrics 2>/dev/null | grep -q '^caddy_'
+}
+essai_metriques homelab_monitoring
+verifier "métriques de Caddy lisibles depuis le réseau monitoring" $?
+essai_metriques homelab_back
+[ $? != 0 ]
+verifier "métriques de Caddy illisibles depuis le réseau back (serveur-http)" $?
+
 # ---------- Prometheus ----------
 # Les 3 cibles répondent. Jusqu'à 45 s : une lecture toutes les 15 s, et Prometheus vient peut-être de démarrer.
 for _ in $(seq 45); do [ "$(promql 'count(up == 1)')" = "3" ] && break; sleep 1; done

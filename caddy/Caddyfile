@@ -69,8 +69,10 @@
 	}
 }
 
-# Les métriques de Caddy, lues par Prometheus toutes les 15 s. Le port 2020 n'est jamais publié sur le PC :
-# seuls les conteneurs des réseaux de Caddy peuvent le joindre.
+# Les métriques de Caddy, lues par Prometheus toutes les 15 s. Le port 2020 n'est jamais publié sur le PC.
 :2020 {
+	# N'écoute que sur l'adresse de Caddy dans le réseau « monitoring » (fixée dans compose.yaml) : depuis
+	# « back », serveur-http ne peut pas lire ces métriques.
+	bind 10.213.37.2
 	metrics
 }

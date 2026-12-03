@@ -42,7 +42,12 @@ services:
       # 127.0.0.1 obligatoire : sans lui, Docker écoute sur toutes les interfaces et contourne le pare-feu.
       - "127.0.0.1:8000:8080"
     # front : son port publié. back : serveur-http. monitoring : Grafana, et Prometheus qui lit ses métriques.
-    networks: [front, back, monitoring]
+    networks:
+      front:
+      back:
+      monitoring:
+        # Adresse fixe : le site des métriques (:2020) n'écoute que sur elle (voir caddy/Caddyfile).
+        ipv4_address: 10.213.37.2
     mem_limit: 128m
     memswap_limit: 128m
 
@@ -179,6 +184,11 @@ networks:
   # serveur-http ne voit pas Grafana ni Prometheus, et l'inverse.
   monitoring:
     internal: true
+    # Une plage fixe, hors de celles que Docker choisit seul (172.17.0.0/16 à 172.31.0.0/16, 192.168.0.0/16),
+    # pour pouvoir donner à Caddy une adresse fixe.
+    ipam:
+      config:
+        - subnet: 10.213.37.0/24
   # kv-go reste sur le réseau « default » de Compose, seul : Caddy ne peut pas le joindre.
 
 volumes:
