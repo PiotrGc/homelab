@@ -49,7 +49,7 @@ bash scripts/verifier-v0.0.sh
 ```
 
 ## 2. Lancer les services
-`compose.yaml` lance serveur-http et kv-go, durcis et publiés sur `127.0.0.1` seulement.
+`compose.yaml` lance Caddy, serveur-http et kv-go, durcis. Seuls Caddy et kv-go ont un port, publié sur `127.0.0.1` ; serveur-http n'est joignable que par Caddy.
 
 ```sh
 # Compose, et valkey pour son client valkey-cli (le service valkey reste éteint).
@@ -65,11 +65,12 @@ openssl rand -hex 16 > secrets/serveur_http_password && chmod 644 secrets/serveu
 
 docker compose up -d
 
-# Les tests de passage : 0 échec attendu. Ils arrêtent puis relancent les services.
-bash scripts/verifier-v0.3.sh
+# Les tests de passage de la version en cours : 0 échec attendu. Ils arrêtent puis relancent serveur-http.
+# (Chaque scripts/verifier-v0.x.sh vérifie l'état de SA version : celui de la V0.3 échoue depuis la V0.4.)
+bash scripts/verifier-v0.4.sh
 ```
 
-serveur-http : <http://127.0.0.1:8080> (n'importe quel nom d'utilisateur, le mot de passe de `secrets/`). kv-go : `valkey-cli -p 6380`.
+serveur-http, par Caddy : <http://127.0.0.1:8000> (n'importe quel nom d'utilisateur, le mot de passe de `secrets/`). kv-go : `valkey-cli -p 6380`. Les requêtes de Caddy : `docker compose logs -f caddy`.
 
 `docker compose down` garde les données de kv-go. **`docker compose down -v` les efface.**
 
@@ -98,3 +99,7 @@ flowchart LR
 - **kv-go n'a pas de mot de passe**, donc il reste sur `127.0.0.1` et n'est jamais relayé par Tailscale.
 - **Aucun secret dans le dépôt** : ils vivent dans `secrets/` et `.env`, que Git ignore. Compose les lit avec ses `secrets:`.
 - **Images épinglées par version**, jamais `latest`. Les actions GitHub sont épinglées par leur SHA.
+- **Réseaux séparés** : serveur-http est seul avec Caddy sur un réseau `internal` (aucune sortie vers Internet), et kv-go est sur un autre réseau, que Caddy ne voit pas.
+
+## Limites connues
+- **Derrière Caddy, serveur-http voit une seule IP : celle de Caddy.** Ses protections par IP valent donc pour tout le monde à la fois : 10 mauvais mots de passe en une minute bloquent aussi le bon pendant une minute (429), et Caddy garde au plus 8 connexions vers lui (la limite de serveur-http est de 10 par IP). Sans gravité tant que seuls mes appareils peuvent joindre Caddy.

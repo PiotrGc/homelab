@@ -1,5 +1,5 @@
-# Le homelab : un seul « docker compose up -d » lance serveur-http et kv-go, en Docker rootless.
-# Utilisé par : moi, et scripts/verifier-v0.3.sh (les tests de passage).
+# Le homelab : un seul « docker compose up -d » lance Caddy, serveur-http et kv-go, en Docker rootless.
+# Utilisé par : moi, et scripts/verifier-v0.4.sh (les tests de passage).
 # Ne contient aucun secret : le mot de passe est dans secrets/ et le chemin du dossier partagé dans .env,
 # tous les deux ignorés par Git. Marche à suivre : section 2 du README.
 name: homelab
@@ -19,14 +19,37 @@ x-durci: &durci
   security_opt: ["no-new-privileges:true"]
 
 services:
+  # La seule porte d'entrée HTTP : il relaie vers serveur-http. Sa config : caddy/Caddyfile.
+  caddy:
+    <<: *durci
+    # Épinglée par digest : le tag 2.11.9-alpine pourrait être republié avec un autre contenu, pas le digest.
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    # Le binaire caddy de l'image porte la capacité « cap_net_bind_service » (écouter sous le port 1024).
+    # Le noyau refuse de lancer un tel binaire si cette capacité manque à la liste du conteneur (erreur
+    # « operation not permitted ») : on la remet. Elle ne sert pas pour autant : nobody ne peut pas gagner
+    # de capacité (no-new-privileges), et Caddy écoute sur 8080.
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      # Caddy écrit un peu (identifiant d'instance, copie de la config) : dans /tmp, seul endroit inscriptible.
+      XDG_DATA_HOME: /tmp/caddy-data
+      XDG_CONFIG_HOME: /tmp/caddy-config
+    # Un /tmp en mémoire, effacé à chaque redémarrage, puisque le reste du système de fichiers est en lecture seule.
+    tmpfs: [/tmp]
+    volumes:
+      - "./caddy/Caddyfile:/etc/caddy/Caddyfile:ro"
+    ports:
+      # 127.0.0.1 obligatoire : sans lui, Docker écoute sur toutes les interfaces et contourne le pare-feu.
+      - "127.0.0.1:8000:8080"
+    networks: [front, back]
+    mem_limit: 128m
+    memswap_limit: 128m
+
   serveur-http:
     <<: *durci
     # Version précise, jamais « latest ». Pas la v1.1 : elle ignore SIGTERM, donc « docker stop » la tue.
     image: ghcr.io/piotrgc/serveur-http:v1.1.1
-    ports:
-      # 127.0.0.1 obligatoire : sans lui, Docker écoute sur toutes les interfaces et contourne le pare-feu.
-      # Ce port disparaîtra à la V0.4 : Caddy sera la seule porte d'entrée.
-      - "127.0.0.1:8080:8080"
+    # Plus de « ports » depuis la V0.4 : on ne le joint que par Caddy, sur le réseau « back ».
+    networks: [back]
     volumes:
       # Le dossier à partager, en lecture seule (:ro). « :? » arrête Compose avec ce message si .env manque,
       # au lieu de monter un chemin vide.
@@ -56,6 +79,15 @@ services:
     # 384 Mo pour 128 Mo de données : mesuré base pleine, avec le rejeu du journal (rapport V0.3).
     mem_limit: 384m
     memswap_limit: 384m
+
+networks:
+  # Le réseau d'entrée : seul Caddy y est, pour que son port soit publié sur le PC.
+  front:
+  # Le réseau de Caddy et des apps web. « internal » : aucune sortie vers Internet ni vers le PC. Docker ne
+  # publie aucun port d'un conteneur qui n'est que sur ce réseau, d'où le réseau « front » pour Caddy.
+  back:
+    internal: true
+  # kv-go reste sur le réseau « default » de Compose, seul : Caddy ne peut pas le joindre.
 
 volumes:
   kv-go-data:

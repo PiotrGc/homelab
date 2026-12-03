@@ -1,0 +1,43 @@
+# La config de Caddy, le reverse proxy : la seule porte d'entrée HTTP du homelab.
+# Utilisé par : le service « caddy » de compose.yaml, qui monte ce fichier en lecture seule.
+# Vérifier après une modification : docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile
+
+# Options globales.
+{
+	# Pas de HTTPS ici : Caddy n'est joignable que depuis le PC (127.0.0.1). Le HTTPS distant viendra de
+	# Tailscale à la V0.6. Sans cette ligne, Caddy essaierait d'obtenir des certificats.
+	auto_https off
+
+	# L'API d'admin (qui peut changer toute la config) reste sur le localhost DU CONTENEUR : c'est la valeur
+	# par défaut, écrite ici pour qu'on la voie. Son port 2019 n'est jamais publié dans compose.yaml.
+	admin localhost:2019
+}
+
+# Un seul site, sur le port 8080 du conteneur (au-dessus de 1024 : aucun droit spécial pour écouter).
+# compose.yaml le publie sur 127.0.0.1:8000 du PC.
+:8080 {
+	# Une ligne JSON par requête sur la sortie standard : « docker compose logs caddy ».
+	log {
+		output stdout
+		format json
+	}
+
+	# serveur-http est en lecture seule : il n'attend aucun corps de requête. Au-delà de 1 Mo, Caddy répond 413
+	# sans rien transmettre.
+	request_body {
+		max_size 1MB
+	}
+
+	# Tout le reste part vers serveur-http, trouvé par son nom grâce au DNS interne de Docker. Les en-têtes
+	# passent tels quels : Authorization (le mot de passe), Range (206) et Accept-Encoding (gzip).
+	reverse_proxy serveur-http:8080 {
+		transport http {
+			# Si serveur-http est arrêté, 502 au bout de 2 s au plus, au lieu d'attendre.
+			dial_timeout 2s
+			# serveur-http accepte 10 connexions par IP, et derrière Caddy toutes les requêtes viennent de
+			# la même IP (celle de Caddy). 8 laisse de la marge : au-delà, Caddy fait attendre la requête
+			# au lieu de recevoir un 503.
+			max_conns_per_host 8
+		}
+	}
+}
