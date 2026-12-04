@@ -7,7 +7,7 @@ Ce dépôt ne contient que la configuration : `compose.yaml`, `Caddyfile`, la co
 Projet d'apprentissage, pour maîtriser les outils du cloud : conteneurs, réseau, reverse proxy, CI/CD, monitoring, VPN.
 
 ## État
-kv-go est terminé : la mise en place a commencé le 01/12/2026.
+Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une reconstruction complète depuis une sauvegarde a été testée (section 5).
 
 - [x] **V0.0** : Docker en mode rootless sur Arch
 - [x] **V0.1** : serveur-http dans une image `scratch` durcie (non root, système de fichiers en lecture seule, aucune capacité Linux)
@@ -16,7 +16,7 @@ kv-go est terminé : la mise en place a commencé le 01/12/2026.
 - [x] **V0.4** : Caddy en reverse proxy, seule porte d'entrée HTTP
 - [x] **V0.5** : monitoring avec Prometheus, node-exporter et Grafana (configurés en fichiers)
 - [x] **V0.6** : accès depuis le téléphone par Tailscale
-- [ ] **V1.0** : sauvegardes testées, et une reconstruction complète depuis zéro avec ce README
+- [x] **V1.0** : sauvegardes testées, et une reconstruction complète depuis zéro avec ce README
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -136,10 +136,11 @@ git clone https://github.com/PiotrGc/homelab ~/code/homelab && cd ~/code/homelab
 sudo pacman -S --needed docker-compose valkey
 
 # 3. La sauvegarde, copiée depuis la clé USB ou l'autre disque, dans backups/.
-mkdir -p backups && cp -r /chemin/de/la/copie/2026-12-04_150318 backups/
+mkdir -p backups && cp -r /chemin/de/la/copie/<date> backups/
 
-# 4. Si le dossier partagé n'est plus au même endroit : corriger DOSSIER_PARTAGE dans .env après cette étape.
-bash scripts/restaurer.sh backups/2026-12-04_150318
+# 4. La restauration. Ensuite, si le dossier partagé n'est plus au même endroit, ou si le PC a un autre nom
+#    sur Tailscale : corriger DOSSIER_PARTAGE ou GRAFANA_ROOT_URL dans .env, puis « docker compose up -d ».
+bash scripts/restaurer.sh backups/<date>
 
 # 5. L'accès distant : la section 3 (Tailscale), puis le relais.
 tailscale serve --bg http://127.0.0.1:8000
@@ -155,9 +156,10 @@ Chaque image est épinglée (version, et digest pour celles des autres) : rien n
 
 ```sh
 bash scripts/sauvegarder.sh                    # d'abord une sauvegarde, pour pouvoir revenir en arrière
-# Changer la version dans compose.yaml. Pour une image officielle, le digest aussi :
-docker buildx imagetools inspect caddy:2.11.10-alpine --format '{{json .Manifest.Digest}}'
-docker compose pull caddy && docker compose up -d caddy
+# La nouvelle version, et son digest (l'empreinte à mettre après « @ » dans compose.yaml) :
+docker pull caddy:2.11.10-alpine && docker image inspect caddy:2.11.10-alpine --format '{{index .RepoDigests 0}}'
+# Changer la ligne « image: » de compose.yaml, puis relancer ce seul service :
+docker compose up -d caddy
 bash scripts/verifier-v0.6.sh && bash scripts/verifier-v0.5.sh
 ```
 
