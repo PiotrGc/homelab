@@ -114,7 +114,57 @@ Les tests du téléphone :
 - sur le Wi-Fi, **Tailscale coupé** : un scan de l'IP locale du PC (Fing, ou `nmap` depuis un autre appareil) ne trouve aucun port ouvert ;
 - l'interface de la box : aucune redirection de port.
 
-## Architecture prévue
+## 4. Sauvegarder et restaurer
+`scripts/sauvegarder.sh` copie dans `backups/<date>/` la config locale (`.env` et `secrets/`, absents du dépôt) et les trois volumes : le journal AOF de kv-go, les mesures de Prometheus et la base de Grafana. Un fichier `SHA256SUMS` permet de vérifier les archives.
+
+```sh
+bash scripts/sauvegarder.sh                    # quelques secondes ; kv-go, Prometheus et Grafana s'arrêtent pendant la copie
+bash scripts/restaurer.sh backups/<date>       # VIDE les trois volumes, les remplit avec la sauvegarde, puis relance tout
+```
+
+- La copie passe par un conteneur Alpine jetable, sans réseau et avec le seul droit utile (`DAC_READ_SEARCH` pour lire, `CHOWN`, `DAC_OVERRIDE` et `FOWNER` pour restaurer), car les fichiers des volumes appartiennent à `nobody`.
+- La restauration vérifie d'abord les empreintes : une archive abîmée est refusée avant de toucher à quoi que ce soit. Elle ne remplace jamais un `.env` ou un secret déjà présent.
+- **Une sauvegarde contient les mots de passe.** `backups/` est ignoré par Git et fermé aux autres comptes (700). Elle reste sur ce PC : pour survivre à une panne du disque, la copier ailleurs (clé USB, autre disque).
+
+## 5. Reconstruire depuis zéro
+Sur un PC neuf ou après une panne, avec une sauvegarde de la section 4 :
+
+```sh
+# 1. Docker rootless : la section 1 en entier.
+# 2. Le dépôt, puis Compose et valkey.
+git clone https://github.com/PiotrGc/homelab ~/code/homelab && cd ~/code/homelab
+sudo pacman -S --needed docker-compose valkey
+
+# 3. La sauvegarde, copiée depuis la clé USB ou l'autre disque, dans backups/.
+mkdir -p backups && cp -r /chemin/de/la/copie/2026-12-04_150318 backups/
+
+# 4. Si le dossier partagé n'est plus au même endroit : corriger DOSSIER_PARTAGE dans .env après cette étape.
+bash scripts/restaurer.sh backups/2026-12-04_150318
+
+# 5. L'accès distant : la section 3 (Tailscale), puis le relais.
+tailscale serve --bg http://127.0.0.1:8000
+
+# 6. Les tests : 0 échec attendu pour chacun.
+bash scripts/verifier-v0.6.sh
+bash scripts/verifier-v0.5.sh
+valkey-cli -p 6380 DBSIZE                      # les clés de kv-go sont revenues
+```
+
+## 6. Mettre à jour une image
+Chaque image est épinglée (version, et digest pour celles des autres) : rien ne change tant que je ne change pas `compose.yaml`.
+
+```sh
+bash scripts/sauvegarder.sh                    # d'abord une sauvegarde, pour pouvoir revenir en arrière
+# Changer la version dans compose.yaml. Pour une image officielle, le digest aussi :
+docker buildx imagetools inspect caddy:2.11.10-alpine --format '{{json .Manifest.Digest}}'
+docker compose pull caddy && docker compose up -d caddy
+bash scripts/verifier-v0.6.sh && bash scripts/verifier-v0.5.sh
+```
+
+- Pour serveur-http et kv-go : un tag `v*` dans leur dépôt fait publier l'image par la CI sur GHCR, puis on change leur version ici.
+- En cas de problème : remettre l'ancienne version dans `compose.yaml`, `docker compose up -d`, et si les données ont changé de format, `bash scripts/restaurer.sh` avec la sauvegarde d'avant.
+
+## Architecture
 ```mermaid
 flowchart LR
     phone["Téléphone (4G/5G)"] -- "Tailscale (WireGuard)" --> serve["tailscale serve (HTTPS)"]
@@ -126,10 +176,13 @@ flowchart LR
     prom --> caddy
     cli["valkey-cli (sur le PC)"] -- "127.0.0.1:6380" --> kv["kv-go"]
     kv --- aof[("volume AOF")]
+    backup["scripts/sauvegarder.sh"] -. "tar" .-> aof
     gha["GitHub Actions"] --> ghcr[("GHCR")]
     ghcr -- "version épinglée" --> http
     ghcr -- "version épinglée" --> kv
 ```
+
+Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et serveur-http, interne), `monitoring` (Caddy, Prometheus, node-exporter, Grafana, interne), et `default` (kv-go seul). Tout ce qui est publié l'est sur `127.0.0.1`.
 
 ## Choix de sécurité
 - **Docker rootless** : le démon tourne avec mon utilisateur, pas en root. Un conteneur qui s'échappe n'obtient pas les droits root.
@@ -143,7 +196,7 @@ flowchart LR
 - **Réseaux séparés** : serveur-http est seul avec Caddy sur un réseau `internal` (aucune sortie vers Internet), le monitoring (Prometheus, node-exporter, Grafana) sur un autre réseau `internal` avec Caddy, et kv-go sur un troisième, que Caddy ne voit pas.
 - **node-exporter sans privilège** : pas de `pid: host` ni de réseau de l'hôte. Il lit `/proc` et `/sys` du PC en lecture seule, et pour la taille du disque « / », seulement `/srv` (vide) : ni `/etc`, ni `/home`, ni `/run`, où vit le socket de Docker. Un montage non récursif de `/` est refusé par le noyau en rootless.
 - **Grafana** : pas d'inscription ni d'accès anonyme, mot de passe admin lu dans un secret. Caddy retire l'en-tête `Authorization` (le mot de passe de serveur-http, renvoyé par le navigateur) avant Grafana.
-- **Grafana et les fichiers partagés ont la même origine** (`/grafana/` et `/`). Un fichier HTML piégé dans le dossier partagé pourrait donc, en théorie, appeler l'API de Grafana avec ma session. serveur-http l'empêche : `nosniff` sur tout, `Content-Security-Policy: sandbox` sur les `.html` et `.svg` (les seuls types servis qui exécutent du script), et tout type inconnu est proposé au téléchargement. Séparer les origines (un port à part pour Grafana) reste possible à la V0.6.
+- **Grafana et les fichiers partagés ont la même origine** (`/grafana/` et `/`). Un fichier HTML piégé dans le dossier partagé pourrait donc, en théorie, appeler l'API de Grafana avec ma session. serveur-http l'empêche : `nosniff` sur tout, `Content-Security-Policy: sandbox` sur les `.html` et `.svg` (les seuls types servis qui exécutent du script), et tout type inconnu est proposé au téléchargement. Séparer les origines (un port à part pour Grafana) reste possible plus tard.
 - **Les métriques de Caddy** (`:2020`) n'écoutent que sur son adresse du réseau `monitoring` : serveur-http, sur `back`, ne peut pas les lire.
 
 ## Limites connues
