@@ -83,6 +83,37 @@ bash scripts/verifier-v0.5.sh
 
 Le tableau de bord et la source de données de Grafana sont des fichiers du dépôt (`grafana/`) : une modification faite dans l'interface est refusée. On change le JSON, puis `docker compose restart grafana`.
 
+## 3. Accès depuis le téléphone (Tailscale)
+Tailscale relaie Caddy en HTTPS sur mon tailnet, et seulement là : aucun port ouvert sur la box, pas de Funnel (qui publierait sur Internet).
+
+```sh
+# Le paquet officiel, son service au démarrage, et la connexion du PC à mon compte. --operator : mon
+# utilisateur peut ensuite régler « tailscale serve » sans sudo.
+sudo pacman -S --needed tailscale
+sudo systemctl enable --now tailscaled
+sudo tailscale up --operator="$USER"
+# Dans la console Tailscale, onglet DNS : activer MagicDNS, puis HTTPS Certificates.
+
+# L'adresse de Grafana : https://<nom du PC>.<tailnet>.ts.net/grafana/ dans .env (GRAFANA_ROOT_URL).
+tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"])'
+docker compose up -d
+
+# Le relais HTTPS vers Caddy, gardé par tailscaled après un redémarrage.
+tailscale serve --bg http://127.0.0.1:8000
+
+# Les tests côté PC : 0 échec attendu. Ceux du téléphone se font à la main (voir plus bas).
+bash scripts/verifier-v0.6.sh
+```
+
+Depuis le téléphone, avec l'app Tailscale connectée au même compte : `https://<nom du PC>.<tailnet>.ts.net/` (le dossier partagé) et `/grafana/`. kv-go et Prometheus ne sont pas relayés.
+
+Pour couper l'accès distant : `tailscale serve --https=443 off`.
+
+Les tests du téléphone :
+- en 4G, Wi-Fi coupé : le dossier s'ouvre (après le mot de passe), et `/grafana/` ouvre Grafana ;
+- sur le Wi-Fi, **Tailscale coupé** : un scan de l'IP locale du PC (Fing, ou `nmap` depuis un autre appareil) ne trouve aucun port ouvert ;
+- l'interface de la box : aucune redirection de port.
+
 ## Architecture prévue
 ```mermaid
 flowchart LR
@@ -106,6 +137,7 @@ flowchart LR
 - **Tous les ports sont publiés sur `127.0.0.1`.** Sous Linux, un port publié sur toutes les interfaces passe par les règles de Docker, avant celles du pare-feu de l'hôte.
 - **Accès à distance par Tailscale seulement**, qui relaie vers `127.0.0.1`. Aucune redirection de port sur la box, et Tailscale Funnel n'est pas activé.
 - **kv-go n'a pas de mot de passe**, donc il reste sur `127.0.0.1` et n'est jamais relayé par Tailscale.
+- **Le nom de mon tailnet n'est pas dans le dépôt** : l'adresse de Grafana vient de `.env` (`GRAFANA_ROOT_URL`).
 - **Aucun secret dans le dépôt** : ils vivent dans `secrets/` et `.env`, que Git ignore. Compose les lit avec ses `secrets:`.
 - **Images épinglées par version**, jamais `latest`. Les actions GitHub sont épinglées par leur SHA.
 - **Réseaux séparés** : serveur-http est seul avec Caddy sur un réseau `internal` (aucune sortie vers Internet), le monitoring (Prometheus, node-exporter, Grafana) sur un autre réseau `internal` avec Caddy, et kv-go sur un troisième, que Caddy ne voit pas.

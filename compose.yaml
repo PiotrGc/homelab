@@ -145,8 +145,9 @@ services:
     environment:
       # Le mot de passe du compte « admin », lu dans le secret au premier démarrage (base de données vide).
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
-      # Grafana est servi sous /grafana/ par Caddy. L'adresse changera à la V0.6 (Tailscale).
-      GF_SERVER_ROOT_URL: "http://127.0.0.1:8000/grafana/"
+      # L'adresse sous laquelle on ouvre Grafana : celle de Tailscale depuis la V0.6. Elle vient de .env, car elle
+      # contient le nom de mon tailnet, qui n'a rien à faire dans un dépôt public.
+      GF_SERVER_ROOT_URL: "${GRAFANA_ROOT_URL:?à définir dans .env, voir .env.example}"
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
       # Ni inscription, ni accès anonyme : seul admin entre.
       GF_USERS_ALLOW_SIGN_UP: "false"
