@@ -97,9 +97,12 @@ dossier=$(grep -E '^DOSSIER_PARTAGE=' .env 2>/dev/null | cut -d= -f2-)
 fichier=$(find "$dossier" -maxdepth 1 -type f -size +1k -regextype posix-extended \
   -regex '.*/[A-Za-z0-9._-]+' 2>/dev/null | head -1)
 if [ -n "$fichier" ]; then
-  code=$(avec_mdp -o /dev/null -w '%{http_code} %{size_download}' -r 0-99 "$proxy/$(basename "$fichier")")
+  # Le nom est calculé avant : un $(…) dans les arguments de « verifier » remettrait $? à 0, et le test
+  # passerait même raté (vu le 04/12/2026 : 403 affiché OK).
+  nom_fichier=$(basename "$fichier")
+  code=$(avec_mdp -o /dev/null -w '%{http_code} %{size_download}' -r 0-99 "$proxy/$nom_fichier")
   [ "$code" = "206 100" ]
-  verifier "Range : 206 et 100 octets pour -r 0-99 sur $(basename "$fichier") (reçu : $code)" $?
+  verifier "Range : 206 et 100 octets pour -r 0-99 sur $nom_fichier (reçu : $code)" $?
 else
   verifier "Range : aucun fichier de plus de 1 Ko au nom simple à la racine de $dossier" 1
 fi

@@ -109,12 +109,12 @@ flowchart LR
 - **Aucun secret dans le dépôt** : ils vivent dans `secrets/` et `.env`, que Git ignore. Compose les lit avec ses `secrets:`.
 - **Images épinglées par version**, jamais `latest`. Les actions GitHub sont épinglées par leur SHA.
 - **Réseaux séparés** : serveur-http est seul avec Caddy sur un réseau `internal` (aucune sortie vers Internet), le monitoring (Prometheus, node-exporter, Grafana) sur un autre réseau `internal` avec Caddy, et kv-go sur un troisième, que Caddy ne voit pas.
-- **node-exporter sans privilège** : pas de `pid: host` ni de réseau de l'hôte. Il lit `/proc` et `/sys` du PC en lecture seule, et la racine `/` en montage **non récursif** : il voit le disque « / », mais pas `/run`, où vit le socket de Docker.
+- **node-exporter sans privilège** : pas de `pid: host` ni de réseau de l'hôte. Il lit `/proc` et `/sys` du PC en lecture seule, et pour la taille du disque « / », seulement `/srv` (vide) : ni `/etc`, ni `/home`, ni `/run`, où vit le socket de Docker. Un montage non récursif de `/` est refusé par le noyau en rootless.
 - **Grafana** : pas d'inscription ni d'accès anonyme, mot de passe admin lu dans un secret. Caddy retire l'en-tête `Authorization` (le mot de passe de serveur-http, renvoyé par le navigateur) avant Grafana.
 - **Grafana et les fichiers partagés ont la même origine** (`/grafana/` et `/`). Un fichier HTML piégé dans le dossier partagé pourrait donc, en théorie, appeler l'API de Grafana avec ma session. serveur-http l'empêche : `nosniff` sur tout, `Content-Security-Policy: sandbox` sur les `.html` et `.svg` (les seuls types servis qui exécutent du script), et tout type inconnu est proposé au téléchargement. Séparer les origines (un port à part pour Grafana) reste possible à la V0.6.
 - **Les métriques de Caddy** (`:2020`) n'écoutent que sur son adresse du réseau `monitoring` : serveur-http, sur `back`, ne peut pas les lire.
 
 ## Limites connues
 - **Derrière Caddy, serveur-http voit une seule IP : celle de Caddy.** Ses protections par IP valent donc pour tout le monde à la fois : 10 mauvais mots de passe en une minute bloquent aussi le bon pendant une minute (429), et Caddy garde au plus 8 connexions vers lui (la limite de serveur-http est de 10 par IP). Sans gravité tant que seuls mes appareils peuvent joindre Caddy.
-- **node-exporter ne mesure ni le réseau ni les autres disques.** Sans le réseau de l'hôte, `/proc/net` décrit le réseau du conteneur : ces collecteurs sont coupés. Et seul « / » est mesuré, puisque le montage non récursif cache les autres systèmes de fichiers.
+- **node-exporter ne mesure ni le réseau ni les autres disques.** Sans le réseau de l'hôte, `/proc/net` décrit le réseau du conteneur : ces collecteurs sont coupés. Et seul « / » est mesuré, puisque node-exporter ne voit que `/srv`.
 - **Pas de métriques par conteneur** (cAdvisor) : il lui faudrait le socket de Docker, et souvent `privileged`.

@@ -114,8 +114,8 @@ services:
       - --path.procfs=/host/proc
       - --path.sysfs=/host/sys
       - --path.rootfs=/host/root
-      # Seul le disque « / » est mesuré : « ^/.+ » exclut tous les autres points de montage, que le montage
-      # non récursif de / ne laisse pas voir (leurs chiffres seraient ceux de « / », donc faux).
+      # Seul le disque « / » est mesuré : « ^/.+ » exclut tous les autres points de montage, que /srv ne
+      # laisse pas voir (leurs chiffres seraient ceux de « / », donc faux).
       - --collector.filesystem.mount-points-exclude=^/.+
       # Sans le réseau de l'hôte (interdit ici), /proc/net décrit le réseau DU CONTENEUR : ces chiffres
       # seraient faux, on coupe ces collecteurs.
@@ -127,14 +127,12 @@ services:
       # /proc et /sys du PC, en lecture seule : processeur, mémoire, charge.
       - "/proc:/host/proc:ro"
       - "/sys:/host/sys:ro"
-      # La racine du PC, en lecture seule et NON récursive : on voit le disque « / », mais pas les systèmes de
-      # fichiers montés dessous, comme /run où vit le socket de Docker.
-      - type: bind
-        source: /
-        target: /host/root
-        read_only: true
-        bind:
-          recursive: disabled
+      # Pour la taille du disque « / », node-exporter interroge le système de fichiers de /host/root. Il suffit
+      # donc d'y monter un dossier de ce disque : /srv, vide sur Arch (deux dossiers vides, ftp et http). Le
+      # PC entier n'est pas monté : ni /etc, ni /home, ni /run où vit le socket de Docker.
+      # Pourquoi pas « / » en montage non récursif : en rootless, le noyau le refuse (« MS_BIND: invalid
+      # argument »), car il révélerait ce que cachent les montages verrouillés dessous (rapport V0.5).
+      - "/srv:/host/root:ro"
     networks: [monitoring]
     mem_limit: 64m
     memswap_limit: 64m

@@ -35,10 +35,12 @@ promql() {
     2>/dev/null | grep -o '"value":\[[^]]*\]' | head -1 | sed -E 's/.*,"([^"]*)"\]/\1/'
 }
 
-# compteur_caddy : le total des requêtes relayées par le site « web » de Caddy, lu à la source (port 2020).
+# compteur_caddy : le total des requêtes du site « web » de Caddy, lu à la source (port 2020).
+# Caddy étiquette ses mesures avec les maillons du haut de la route (request_body, puis subroute pour les
+# blocs « handle »), jamais avec reverse_proxy : chaque requête relayée compte une fois dans « subroute ».
 compteur_caddy() {
   docker compose exec -T prometheus wget -qO- http://caddy:2020/metrics 2>/dev/null \
-    | awk '/^caddy_http_requests_total\{/ && /handler="reverse_proxy"/ && /server="web"/ {s += $NF} END {printf "%d", s}'
+    | awk '/^caddy_http_requests_total\{/ && /handler="subroute"/ && /server="web"/ {s += $NF} END {printf "%d", s}'
 }
 
 # grafana_connexion MOT_DE_PASSE : se connecte comme admin (cookie dans $cookies), affiche le code HTTP.
@@ -81,9 +83,12 @@ dossier=$(grep -E '^DOSSIER_PARTAGE=' .env 2>/dev/null | cut -d= -f2-)
 fichier=$(find "$dossier" -maxdepth 1 -type f -size +1k -regextype posix-extended \
   -regex '.*/[A-Za-z0-9._-]+' 2>/dev/null | head -1)
 if [ -n "$fichier" ]; then
-  code=$(avec_mdp -o /dev/null -w '%{http_code} %{size_download}' -r 0-99 "$proxy/$(basename "$fichier")")
+  # Le nom est calculé avant : un $(…) dans les arguments de « verifier » remettrait $? à 0, et le test
+  # passerait même raté (vu le 04/12/2026 : 403 affiché OK).
+  nom_fichier=$(basename "$fichier")
+  code=$(avec_mdp -o /dev/null -w '%{http_code} %{size_download}' -r 0-99 "$proxy/$nom_fichier")
   [ "$code" = "206 100" ]
-  verifier "Range : 206 et 100 octets pour -r 0-99 sur $(basename "$fichier") (reçu : $code)" $?
+  verifier "Range : 206 et 100 octets pour -r 0-99 sur $nom_fichier (reçu : $code)" $?
 else
   verifier "Range : aucun fichier de plus de 1 Ko au nom simple à la racine de $dossier" 1
 fi
@@ -118,12 +123,11 @@ config=$(docker compose config 2>/dev/null)
 [ $? = 0 ] && ! grep -qE 'privileged|docker\.sock|network_mode: host|pid: host' <<<"$config"
 verifier "docker compose config : ni privileged, ni socket Docker, ni réseau de l'hôte" $?
 
-# Le montage de / dans node-exporter n'est pas récursif : on voit /etc du PC, mais /run (un autre système de
-# fichiers, où vit le socket de Docker) y est un dossier vide. Les deux vérifications dans le même conteneur :
-# si l'exec échouait, le test échouerait aussi, au lieu de passer pour une mauvaise raison.
-docker compose exec -T node-exporter sh -c 'test -f /host/root/etc/os-release && [ -z "$(ls -A /host/root/run)" ]' \
-  >/dev/null 2>&1
-verifier "node-exporter : / du PC visible, mais /run vide (montage non récursif)" $?
+# node-exporter ne voit du disque « / » que /srv : ni /etc, ni /run (où vit le socket de Docker). Tout dans
+# le même conteneur : si l'exec échouait, le test échouerait aussi, au lieu de passer pour une mauvaise raison.
+docker compose exec -T node-exporter sh -c \
+  '[ -d /host/root ] && [ ! -e /host/root/etc ] && [ ! -e /host/root/run ] && [ ! -e /host/root/home ]' >/dev/null 2>&1
+verifier "node-exporter : ni /etc, ni /run, ni /home du PC visibles (seul /srv est monté)" $?
 
 ports=$(ss -tlnpH | grep rootlesskit | awk '{print $4}' | sort | xargs)
 [ "$ports" = "127.0.0.1:6380 127.0.0.1:8000" ]
@@ -174,9 +178,11 @@ attendu=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) * 1024 ))
 lu=$(promql 'node_memory_MemTotal_bytes')
 [ "${lu%%.*}" = "$attendu" ] || [ "$(printf '%.0f' "$lu" 2>/dev/null)" = "$attendu" ]
 verifier "node-exporter : mémoire totale = celle du PC ($attendu octets, lu : ${lu:-rien})" $?
+# La taille du disque « / » lue à travers /srv est celle que « df » donne pour « / » sur le PC.
+attendu=$(df -B1 --output=size / | tail -1 | tr -d ' ')
 taille=$(promql 'node_filesystem_size_bytes{mountpoint="/"}')
-[ -n "$taille" ] && [ "$(printf '%.0f' "$taille")" -gt 0 ]
-verifier "node-exporter : taille du disque « / » connue (lu : ${taille:-rien})" $?
+[ -n "$taille" ] && [ "$(printf '%.0f' "$taille")" = "$attendu" ]
+verifier "node-exporter : taille du disque « / » = celle de df ($attendu octets, lu : ${taille:-rien})" $?
 
 # 100 requêtes → le compteur de Caddy augmente d'exactement 100, puis Prometheus voit la nouvelle valeur.
 avant=$(compteur_caddy)
@@ -185,7 +191,7 @@ apres=$(compteur_caddy)
 [ "$((apres - avant))" = "100" ]
 verifier "Caddy : 100 requêtes → compteur +100 (avant $avant, après $apres)" $?
 for _ in $(seq 40); do
-  vu=$(promql 'sum(caddy_http_requests_total{server="web", handler="reverse_proxy"})')
+  vu=$(promql 'sum(caddy_http_requests_total{server="web", handler="subroute"})')
   [ -n "$vu" ] && [ "$(printf '%.0f' "$vu")" -ge "$apres" ] && break
   sleep 1
 done
