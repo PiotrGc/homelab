@@ -188,6 +188,10 @@ networks:
     ipam:
       config:
         - subnet: 10.213.37.0/24
+          # Docker ne distribue aux autres conteneurs que les adresses .128 à .255. Sans cette ligne, l'adresse
+          # fixe de Caddy (.2) faisait partie du lot : un conteneur lancé avant lui pouvait la prendre, et Caddy
+          # ne démarrait plus (« Address already in use », vu le 04/12/2026 en restaurant une sauvegarde).
+          ip_range: 10.213.37.128/25
   # kv-go reste sur le réseau « default » de Compose, seul : Caddy ne peut pas le joindre.
 
 volumes:
