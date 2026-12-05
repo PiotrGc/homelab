@@ -7,7 +7,7 @@ Ce dépôt ne contient que la configuration : `compose.yaml`, `Caddyfile`, la co
 Projet d'apprentissage, pour maîtriser les outils du cloud : conteneurs, réseau, reverse proxy, CI/CD, monitoring, VPN.
 
 ## État
-Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une reconstruction complète depuis une sauvegarde a été testée (section 5).
+Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une reconstruction complète depuis une sauvegarde a été testée (section 5). La V1.1 (les métriques des apps) a été ajoutée et validée le 05/12/2026.
 
 - [x] **V0.0** : Docker en mode rootless sur Arch
 - [x] **V0.1** : serveur-http dans une image `scratch` durcie (non root, système de fichiers en lecture seule, aucune capacité Linux)
@@ -17,7 +17,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V0.5** : monitoring avec Prometheus, node-exporter et Grafana (configurés en fichiers)
 - [x] **V0.6** : accès depuis le téléphone par Tailscale
 - [x] **V1.0** : sauvegardes testées, et une reconstruction complète depuis zéro avec ce README
-- [ ] **V1.1** : les métriques de serveur-http et de kv-go dans Prometheus, et le tableau de bord « Apps » (reste : le test après un redémarrage d'Arch)
+- [x] **V1.1** : les métriques de serveur-http et de kv-go dans Prometheus, et le tableau de bord « Apps » (validée le 05/12/2026, redémarrage compris)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
