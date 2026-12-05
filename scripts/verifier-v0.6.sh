@@ -57,15 +57,16 @@ redir=$(curl -s -o /dev/null --max-time 10 -w '%{redirect_url}' "https://$hote/g
 [ "$redir" = "https://$hote/grafana/login" ]
 verifier "Grafana renvoie vers sa connexion à l'adresse Tailscale (GRAFANA_ROOT_URL de .env)" $?
 
-# 4. Seul le 443 répond sur l'IP Tailscale. kv-go (6380, sans mot de passe) et le reste : refusés.
+# 4. Seul le 443 répond sur l'IP Tailscale. kv-go (6380, sans mot de passe), les métriques des apps (9101, 9121,
+#    depuis la V1.1) et le reste : refusés.
 ouverts=""
-for port in 22 80 2019 2020 3000 6380 8000 8080 9090 9100; do
+for port in 22 80 2019 2020 3000 6380 8000 8080 9090 9100 9101 9121; do
   curl -s -o /dev/null --max-time 2 "http://$ip_ts:$port/"
   r=$?
   [ "$r" = 7 ] || [ "$r" = 28 ] || ouverts="$ouverts $port"
 done
 [ -z "$ouverts" ]
-verifier "IP Tailscale : 22, 80, 2019, 2020, 3000, 6380, 8000, 8080, 9090, 9100 fermés (ouverts :${ouverts:- aucun})" $?
+verifier "IP Tailscale : 22, 80, 2019, 2020, 3000, 6380, 8000, 8080, 9090, 9100, 9101, 9121 fermés (ouverts :${ouverts:- aucun})" $?
 
 # 5. Rien n'écoute sur le Wi-Fi : chaque port ouvert du PC est soit sur 127.0.0.1 / ::1, soit sur l'interface de
 #    Tailscale. Un port sur 0.0.0.0, [::] ou l'IP du Wi-Fi serait visible pour tout le réseau local.

@@ -17,6 +17,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V0.5** : monitoring avec Prometheus, node-exporter et Grafana (configurés en fichiers)
 - [x] **V0.6** : accès depuis le téléphone par Tailscale
 - [x] **V1.0** : sauvegardes testées, et une reconstruction complète depuis zéro avec ce README
+- [ ] **V1.1** : les métriques de serveur-http et de kv-go dans Prometheus, et le tableau de bord « Apps » (reste : le test après un redémarrage d'Arch)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -70,12 +71,13 @@ docker compose up -d
 
 # Les tests de passage de la version en cours : 0 échec attendu. Ils arrêtent puis relancent serveur-http, et
 # effacent puis recréent le volume de Grafana.
-# (Chaque scripts/verifier-v0.x.sh vérifie l'état de SA version : les anciens peuvent échouer ensuite.)
+# (Chaque scripts/verifier-v*.sh vérifie l'état de SA version : verifier-v0.3.sh, d'avant Caddy, échoue depuis la V0.4.)
 bash scripts/verifier-v0.5.sh
+bash scripts/verifier-v1.1.sh                  # les métriques des apps et l'isolation de leurs réseaux
 ```
 
 - serveur-http, par Caddy : <http://127.0.0.1:8000> (n'importe quel nom d'utilisateur, le mot de passe de `secrets/serveur_http_password`).
-- Grafana, par Caddy : <http://127.0.0.1:8000/grafana/> (compte `admin`, le mot de passe de `secrets/grafana_admin_password`). Le tableau de bord « Homelab » montre le processeur, la mémoire, le disque et le trafic de Caddy.
+- Grafana, par Caddy : <http://127.0.0.1:8000/grafana/> (compte `admin`, le mot de passe de `secrets/grafana_admin_password`). Le tableau de bord « Homelab » montre le processeur, la mémoire, le disque et le trafic de Caddy ; « Apps » montre l'intérieur de serveur-http (requêtes, durées, connexions, mots de passe) et de kv-go (commandes, clients, clés, mémoire face à `maxmemory`).
 - kv-go : `valkey-cli -p 6380`.
 - Les requêtes de Caddy : `docker compose logs -f caddy`.
 
@@ -148,11 +150,12 @@ tailscale serve --bg http://127.0.0.1:8000
 # 6. Les tests : 0 échec attendu pour chacun.
 bash scripts/verifier-v0.6.sh
 bash scripts/verifier-v0.5.sh
+bash scripts/verifier-v1.1.sh
 valkey-cli -p 6380 DBSIZE                      # les clés de kv-go sont revenues
 ```
 
 ## 6. Mettre à jour une image
-Chaque image est épinglée (version, et digest pour celles des autres) : rien ne change tant que je ne change pas `compose.yaml`.
+Chaque image est épinglée par version et par digest : rien ne change tant que je ne change pas `compose.yaml`.
 
 ```sh
 bash scripts/sauvegarder.sh                    # d'abord une sauvegarde, pour pouvoir revenir en arrière
@@ -160,7 +163,7 @@ bash scripts/sauvegarder.sh                    # d'abord une sauvegarde, pour po
 docker pull caddy:2.11.10-alpine && docker image inspect caddy:2.11.10-alpine --format '{{index .RepoDigests 0}}'
 # Changer la ligne « image: » de compose.yaml, puis relancer ce seul service :
 docker compose up -d caddy
-bash scripts/verifier-v0.6.sh && bash scripts/verifier-v0.5.sh
+bash scripts/verifier-v0.6.sh && bash scripts/verifier-v0.5.sh && bash scripts/verifier-v1.1.sh
 ```
 
 - Pour serveur-http et kv-go : un tag `v*` dans leur dépôt fait publier l'image par la CI sur GHCR, puis on change leur version ici.
@@ -176,6 +179,8 @@ flowchart LR
     grafana --> prom["Prometheus"]
     prom --> node["node-exporter"]
     prom --> caddy
+    prom -- "metrics-http :9101" --> http
+    prom -- "metrics-kv :9121" --> kv
     cli["valkey-cli (sur le PC)"] -- "127.0.0.1:6380" --> kv["kv-go"]
     kv --- aof[("volume AOF")]
     backup["scripts/sauvegarder.sh"] -. "tar" .-> aof
@@ -184,7 +189,7 @@ flowchart LR
     ghcr -- "version épinglée" --> kv
 ```
 
-Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et serveur-http, interne), `monitoring` (Caddy, Prometheus, node-exporter, Grafana, interne), et `default` (kv-go seul). Tout ce qui est publié l'est sur `127.0.0.1`.
+Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et serveur-http, interne), `monitoring` (Caddy, Prometheus, node-exporter, Grafana, interne), `default` (kv-go seul), et depuis la V1.1 un réseau interne par app pour ses métriques : `metrics-http` (Prometheus et serveur-http) et `metrics-kv` (Prometheus et kv-go). Tout ce qui est publié l'est sur `127.0.0.1`.
 
 ## Choix de sécurité
 - **Docker rootless** : le démon tourne avec mon utilisateur, pas en root. Un conteneur qui s'échappe n'obtient pas les droits root.
@@ -200,8 +205,11 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Grafana** : pas d'inscription ni d'accès anonyme, mot de passe admin lu dans un secret. Caddy retire l'en-tête `Authorization` (le mot de passe de serveur-http, renvoyé par le navigateur) avant Grafana.
 - **Grafana et les fichiers partagés ont la même origine** (`/grafana/` et `/`). Un fichier HTML piégé dans le dossier partagé pourrait donc, en théorie, appeler l'API de Grafana avec ma session. serveur-http l'empêche : `nosniff` sur tout, `Content-Security-Policy: sandbox` sur les `.html` et `.svg` (les seuls types servis qui exécutent du script), et tout type inconnu est proposé au téléchargement. Séparer les origines (un port à part pour Grafana) reste possible plus tard.
 - **Les métriques de Caddy** (`:2020`) n'écoutent que sur son adresse du réseau `monitoring` : serveur-http, sur `back`, ne peut pas les lire.
+- **Les métriques des apps** (V1.1) n'ont pas de mot de passe. Chacune n'écoute que sur l'adresse de l'app dans son réseau de métriques (`-metrics-addr 10.213.38.2:9101` et `10.213.39.2:9121`) : ni le PC, ni Caddy (sur `back`), ni l'autre app ne les joignent. Prometheus, lui, n'écoute que sur son localhost et sur `monitoring` (`--web.listen-address`) : les apps, qui partagent un réseau avec lui, ne peuvent ni interroger son API ni joindre Grafana. Et kv-go n'écoute son port RESP que sur son adresse de `default` (`-bind 10.213.36.2`) : Prometheus ne lit que `/metrics`. Tout ça est vérifié par `scripts/verifier-v1.1.sh`, chaque essai « injoignable » avec un témoin qui, lui, doit passer.
+- **Aucune donnée des clients dans les étiquettes des métriques** (ni chemin, ni IP, ni clé) : une méthode HTTP ou une commande inconnue compte dans `OTHER` ou `unknown`. Sinon, un client pourrait créer des milliers de séries et faire tomber Prometheus.
 
 ## Limites connues
 - **Derrière Caddy, serveur-http voit une seule IP : celle de Caddy.** Ses protections par IP valent donc pour tout le monde à la fois : 10 mauvais mots de passe en une minute bloquent aussi le bon pendant une minute (429), et Caddy garde au plus 8 connexions vers lui (la limite de serveur-http est de 10 par IP). Sans gravité tant que seuls mes appareils peuvent joindre Caddy.
 - **node-exporter ne mesure ni le réseau ni les autres disques.** Sans le réseau de l'hôte, `/proc/net` décrit le réseau du conteneur : ces collecteurs sont coupés. Et seul « / » est mesuré, puisque node-exporter ne voit que `/srv`.
+- **Prometheus joint encore le port principal de serveur-http** (8080, sur `metrics-http`) : serveur-http n'a pas d'option pour choisir son adresse d'écoute. Ce port demande le mot de passe.
 - **Pas de métriques par conteneur** (cAdvisor) : il lui faudrait le socket de Docker, et souvent `privileged`.

@@ -23,3 +23,13 @@ scrape_configs:
   - job_name: caddy
     static_configs:
       - targets: ["caddy:2020"]
+
+  # V1.1 : les métriques des apps, sur leur port dédié, chacune sur son réseau (metrics-http, metrics-kv). Leur
+  # nom est résolu sur ce réseau : Prometheus n'est ni sur « back » ni sur « default ».
+  - job_name: serveur-http
+    static_configs:
+      - targets: ["serveur-http:9101"]
+
+  - job_name: kv-go
+    static_configs:
+      - targets: ["kv-go:9121"]

@@ -65,12 +65,13 @@ curl -s -o /dev/null --max-time 2 http://127.0.0.1:8080/
 [ $? = 7 ] # 7 : connexion refusée
 verifier "serveur-http n'est plus joignable en direct sur 127.0.0.1:8080" $?
 
-# 5. serveur-http n'est que sur « back », et « back » n'a aucune sortie (internal).
+# 5. serveur-http n'est que sur « back » (et, depuis la V1.1, sur « metrics-http », testé par verifier-v1.1.sh),
+#    et « back » n'a aucune sortie (internal).
 reseaux=$(docker inspect --format '{{range $nom, $_ := .NetworkSettings.Networks}}{{$nom}} {{end}}' \
   "$(docker compose ps -q serveur-http)" 2>/dev/null | xargs)
 interne=$(docker network inspect --format '{{.Internal}}' homelab_back 2>/dev/null)
-[ "$reseaux" = "homelab_back" ] && [ "$interne" = "true" ]
-verifier "serveur-http seul sur homelab_back, réseau interne (trouvé : $reseaux, internal=$interne)" $?
+[ "$reseaux" = "homelab_back homelab_metrics-http" ] && [ "$interne" = "true" ]
+verifier "serveur-http sur homelab_back (et metrics-http) seulement, back interne (trouvé : $reseaux, internal=$interne)" $?
 
 # 6. L'API d'admin de Caddy n'est pas publiée.
 curl -s -o /dev/null --max-time 2 http://127.0.0.1:2019/config/

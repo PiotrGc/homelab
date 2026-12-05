@@ -13,13 +13,13 @@
       "id": 1,
       "type": "stat",
       "title": "Cibles en ligne",
-      "description": "Nombre de cibles que Prometheus arrive à lire (up == 1), sur 3 : prometheus, node, caddy.",
+      "description": "Nombre de cibles que Prometheus arrive à lire (up == 1), sur 5 : prometheus, node, caddy, serveur-http, kv-go.",
       "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [{ "refId": "A", "expr": "sum(up)", "instant": true }],
       "fieldConfig": {
         "defaults": {
-          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 3 }] }
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 5 }] }
         },
         "overrides": []
       },

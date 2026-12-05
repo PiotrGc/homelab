@@ -1,6 +1,7 @@
 # Le homelab : un seul « docker compose up -d » lance Caddy, serveur-http, kv-go et le monitoring
-# (Prometheus, node-exporter, Grafana), en Docker rootless.
-# Utilisé par : moi, et scripts/verifier-v0.5.sh (les tests de passage).
+# (Prometheus, node-exporter, Grafana), en Docker rootless. Depuis la V1.1, Prometheus lit aussi les
+# métriques des deux apps, chacune sur son propre réseau interne.
+# Utilisé par : moi, et scripts/verifier-v0.5.sh et verifier-v1.1.sh (les tests de passage).
 # Ne contient aucun secret : les mots de passe sont dans secrets/ et le chemin du dossier partagé dans .env,
 # tous ignorés par Git. Marche à suivre : section 2 du README.
 name: homelab
@@ -53,10 +54,19 @@ services:
 
   serveur-http:
     <<: *durci
-    # Version précise, jamais « latest ». Pas la v1.1 : elle ignore SIGTERM, donc « docker stop » la tue.
-    image: ghcr.io/piotrgc/serveur-http:v1.1.1
+    # Version précise, jamais « latest », et épinglée par digest comme les autres images. La v1.2 ajoute les
+    # métriques (-metrics-addr).
+    image: ghcr.io/piotrgc/serveur-http:v1.2@sha256:d795d9aafdb79dbf3e121e3216ae863f864813fd2c89ae8b730079750e488afc
+    # Les options par défaut de l'image, plus -metrics-addr. Les métriques n'ont pas de mot de passe : elles
+    # n'écoutent que sur l'adresse de serveur-http dans « metrics-http », jamais sur « back » (Caddy).
+    command: ["-lan", "-dir", "/data", "-password-file", "/run/secrets/serveur_http_password",
+      "-metrics-addr", "10.213.38.2:9101"]
     # Plus de « ports » depuis la V0.4 : on ne le joint que par Caddy, sur le réseau « back ».
-    networks: [back]
+    # metrics-http : Prometheus vient y lire /metrics.
+    networks:
+      back:
+      metrics-http:
+        ipv4_address: 10.213.38.2
     volumes:
       # Le dossier à partager, en lecture seule (:ro). « :? » arrête Compose avec ce message si .env manque,
       # au lieu de monter un chemin vide.
@@ -69,10 +79,12 @@ services:
 
   kv-go:
     <<: *durci
-    image: ghcr.io/piotrgc/kv-go:v1.1
-    # Reprend les options par défaut de l'image, en y ajoutant -maxmemory (128 Mo au lieu de 256).
-    # -bind 0.0.0.0 : toutes les interfaces DU CONTENEUR, pas celles du PC.
-    command: ["-bind", "0.0.0.0", "-appendfilename", "/data/appendonly.aof", "-maxmemory", "128mb"]
+    image: ghcr.io/piotrgc/kv-go:v1.2@sha256:ec5ebb2c9fc3172bcb72d06436b5c2f68710d669a972dd99aa1d37d3e7515c72
+    # Reprend les options par défaut de l'image, avec -maxmemory (128 Mo au lieu de 256) et -metrics-addr.
+    # -bind : l'adresse de kv-go dans « default », le réseau de son port publié. Pas 0.0.0.0 depuis la V1.1 :
+    # kv-go n'a pas de mot de passe, et Prometheus, sur « metrics-kv », ne doit lire que /metrics.
+    command: ["-bind", "10.213.36.2", "-appendfilename", "/data/appendonly.aof", "-maxmemory", "128mb",
+      "-metrics-addr", "10.213.39.2:9121"]
     environment:
       # Plafond souple de Go : près de 320 Mio, le ramasse-miettes travaille plus. Sans lui, Go laisse la
       # mémoire monter vers le double des données, et le noyau tue kv-go avant qu'il refuse une écriture.
@@ -83,11 +95,17 @@ services:
     volumes:
       # Le journal AOF vit dans un volume nommé : il survit à « docker compose down » (mais pas à « down -v »).
       - "kv-go-data:/data"
+    # default : son port publié (6380). metrics-kv : Prometheus vient y lire /metrics.
+    networks:
+      default:
+        ipv4_address: 10.213.36.2
+      metrics-kv:
+        ipv4_address: 10.213.39.2
     # 384 Mo pour 128 Mo de données : mesuré base pleine, avec le rejeu du journal (rapport V0.3).
     mem_limit: 384m
     memswap_limit: 384m
 
-  # Lit toutes les 15 s les métriques de node-exporter et de Caddy, et les garde 15 jours.
+  # Lit toutes les 15 s les métriques de node-exporter, de Caddy et des deux apps, et les garde 15 jours.
   # Sa config : prometheus/prometheus.yml. Aucun port publié : Grafana l'interroge sur le réseau « monitoring ».
   prometheus:
     <<: *durci
@@ -97,11 +115,20 @@ services:
       - --storage.tsdb.path=/prometheus
       # Au-delà de 15 jours, les mesures sont effacées : le disque ne se remplit pas.
       - --storage.tsdb.retention.time=15d
+      # Son interface et son API n'écoutent que sur le localhost DU CONTENEUR (les scripts de test) et sur son
+      # adresse dans « monitoring » (Grafana). Pas sur metrics-http ni metrics-kv : les apps ne le joignent pas.
+      - --web.listen-address=127.0.0.1:9090
+      - --web.listen-address=10.213.37.3:9090
     volumes:
       - "./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"
       # Ses mesures survivent à « docker compose down ». Le dossier appartient déjà à nobody dans l'image.
       - "prometheus-data:/prometheus"
-    networks: [monitoring]
+    # metrics-http et metrics-kv : il y lit les métriques des apps, et rien d'autre (voir les -bind ci-dessus).
+    networks:
+      monitoring:
+        ipv4_address: 10.213.37.3
+      metrics-http:
+      metrics-kv:
     mem_limit: 512m
     memswap_limit: 512m
 
@@ -192,7 +219,28 @@ networks:
           # fixe de Caddy (.2) faisait partie du lot : un conteneur lancé avant lui pouvait la prendre, et Caddy
           # ne démarrait plus (« Address already in use », vu le 04/12/2026 en restaurant une sauvegarde).
           ip_range: 10.213.37.128/25
-  # kv-go reste sur le réseau « default » de Compose, seul : Caddy ne peut pas le joindre.
+  # Le réseau de kv-go, seul, pour son port publié : Caddy ne peut pas le joindre. Une plage fixe depuis la
+  # V1.1, pour l'adresse de -bind.
+  default:
+    ipam:
+      config:
+        - subnet: 10.213.36.0/24
+          ip_range: 10.213.36.128/25
+  # V1.1 : un réseau par app pour les métriques, avec Prometheus. Internes, et séparés de « back » et de
+  # « monitoring » : une app n'y voit que Prometheus, qui n'y écoute pas. Adresses fixes hors de ip_range,
+  # pour les -metrics-addr.
+  metrics-http:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.213.38.0/24
+          ip_range: 10.213.38.128/25
+  metrics-kv:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.213.39.0/24
+          ip_range: 10.213.39.128/25
 
 volumes:
   kv-go-data:

@@ -138,8 +138,10 @@ for port in 8080 2019 2020 3000 9090 9100; do
   verifier "127.0.0.1:$port injoignable depuis le PC" $?
 done
 
-# Chaque service n'est que sur ses réseaux, et ces réseaux sont internes.
-for paire in serveur-http=homelab_back prometheus=homelab_monitoring node-exporter=homelab_monitoring \
+# Chaque service n'est que sur ses réseaux, et ces réseaux sont internes. Depuis la V1.1, serveur-http et
+# Prometheus sont aussi sur les réseaux des métriques (testés en détail par verifier-v1.1.sh).
+for paire in "serveur-http=homelab_back homelab_metrics-http" \
+  "prometheus=homelab_metrics-http homelab_metrics-kv homelab_monitoring" node-exporter=homelab_monitoring \
   grafana=homelab_monitoring; do
   service=${paire%%=*}
   reseaux=$(docker inspect --format '{{range $nom, $_ := .NetworkSettings.Networks}}{{$nom}} {{end}}' \
@@ -166,12 +168,13 @@ essai_metriques homelab_back
 verifier "métriques de Caddy illisibles depuis le réseau back (serveur-http)" $?
 
 # ---------- Prometheus ----------
-# Les 3 cibles répondent. Jusqu'à 45 s : une lecture toutes les 15 s, et Prometheus vient peut-être de démarrer.
-for _ in $(seq 45); do [ "$(promql 'count(up == 1)')" = "3" ] && break; sleep 1; done
+# Les 5 cibles répondent (3 à la V0.5, plus serveur-http et kv-go depuis la V1.1). Jusqu'à 45 s : une lecture
+# toutes les 15 s, et Prometheus vient peut-être de démarrer.
+for _ in $(seq 45); do [ "$(promql 'count(up == 1)')" = "5" ] && break; sleep 1; done
 total=$(promql 'count(up)')
 enligne=$(promql 'count(up == 1)')
-[ "$total" = "3" ] && [ "$enligne" = "3" ]
-verifier "Prometheus : 3 cibles sur 3 en ligne, up == 1 (trouvé : ${enligne:-0} sur ${total:-0})" $?
+[ "$total" = "5" ] && [ "$enligne" = "5" ]
+verifier "Prometheus : 5 cibles sur 5 en ligne, up == 1 (trouvé : ${enligne:-0} sur ${total:-0})" $?
 
 # node-exporter lit bien le PC : sa mémoire totale est celle de /proc/meminfo de l'hôte.
 attendu=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) * 1024 ))
