@@ -115,7 +115,7 @@ services:
   # celle de serveur-http et de Grafana.
   candidatures:
     <<: *durci
-    image: ghcr.io/piotrgc/candidatures:v0.6.0@sha256:25090a14bab94a13a92d2ea024b99f716e3f7b311c49c63fdd19829b5a31bbfd
+    image: ghcr.io/piotrgc/candidatures:v1.0.0-rc.1@sha256:ced9bb8890e34e40130b3b7e4fc869ce6c854c064d7d703785174e1e8df99e22
     # Les options par défaut de l'image, avec des adresses fixes : le site n'écoute que sur web-candidatures
     # (Caddy), les métriques que sur metrics-candidatures (Prometheus), comme kv-go.
     command: ["-db", "/data/candidatures.db", "-fichiers", "/data/fichiers",

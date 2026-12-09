@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests de passage de la V1.2 : l'app Candidatures (https://github.com/PiotrGc/candidatures) dans le homelab.
-#   - elle tourne durcie, en v0.6.0 épinglée par digest, sur ses deux réseaux et aucun autre ;
+#   - elle tourne durcie, avec l'image épinglée par digest dans compose.yaml, sur ses deux réseaux et aucun autre ;
 #   - par Caddy (127.0.0.1:8001) : connexion, ajout d'une candidature avec un PDF, téléchargement du PDF ;
 #   - par Tailscale : HTTPS sur le port 8443, une autre origine que serveur-http et Grafana (443), qui, elle,
 #     ne mène jamais à l'app ; rien sur le Wi-Fi ;
@@ -69,8 +69,10 @@ promql() {
 # ---------- Le service ----------
 conteneur=$(docker compose ps -q candidatures)
 image=$(docker inspect --format '{{.Config.Image}}' "$conteneur" 2>/dev/null)
-[[ $image == ghcr.io/piotrgc/candidatures:v0.6.0@sha256:* ]]
-verifier "candidatures tourne en v0.6.0, épinglée par digest (trouvé : ${image:-pas lancé})" $?
+# L'image en marche est celle de compose.yaml, épinglée par digest (v0.6.0 à la V1.2, puis les suivantes).
+attendue=$(docker compose config --images candidatures)
+[[ $attendue == ghcr.io/piotrgc/candidatures:v*@sha256:* ]] && [ "$image" = "$attendue" ]
+verifier "candidatures tourne avec l'image de compose.yaml, épinglée par digest (trouvé : ${image:-pas lancé})" $?
 durci=$(docker inspect --format '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{.HostConfig.Memory}}' "$conteneur" 2>/dev/null)
 [ "$durci" = "65534:65534 true [ALL] [no-new-privileges:true] 134217728" ]
 verifier "durcie : nobody, lecture seule, aucune capacité, no-new-privileges, 128 Mo (trouvé : $durci)" $?
