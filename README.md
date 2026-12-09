@@ -18,7 +18,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V0.6** : accès depuis le téléphone par Tailscale
 - [x] **V1.0** : sauvegardes testées, et une reconstruction complète depuis zéro avec ce README
 - [x] **V1.1** : les métriques de serveur-http et de kv-go dans Prometheus, et le tableau de bord « Apps » (validée le 05/12/2026, redémarrage compris)
-- [ ] **V1.2** : l'app [Candidatures](https://github.com/PiotrGc/candidatures), sur son propre site (Tailscale, port 8443), avec ses métriques et sa sauvegarde. Reste à faire par moi : les tests du téléphone et un redémarrage d'Arch (section 7)
+- [x] **V1.2** : l'app [Candidatures](https://github.com/PiotrGc/candidatures), sur son propre site (Tailscale, port 8443), avec ses métriques et sa sauvegarde (validée le 09/12/2026 : téléphone en 5G, redémarrage compris)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
