@@ -81,11 +81,12 @@ for paire in serveur-http=ghcr.io/piotrgc/serveur-http:v1.2@ kv-go=ghcr.io/piotr
 done
 
 # ---------- Prometheus lit les deux apps ----------
-for _ in $(seq 45); do [ "$(promql 'count(up == 1)')" = "5" ] && break; sleep 1; done
+# 6 cibles depuis la V1.2 (l'app Candidatures en plus).
+for _ in $(seq 45); do [ "$(promql 'count(up == 1)')" = "6" ] && break; sleep 1; done
 enligne=$(promql 'count(up == 1)')
 total=$(promql 'count(up)')
-[ "$total" = "5" ] && [ "$enligne" = "5" ]
-verifier "Prometheus : 5 cibles sur 5 en ligne (trouvé : ${enligne:-0} sur ${total:-0})" $?
+[ "$total" = "6" ] && [ "$enligne" = "6" ]
+verifier "Prometheus : 6 cibles sur 6 en ligne (trouvé : ${enligne:-0} sur ${total:-0})" $?
 for job in serveur-http kv-go; do
   [ "$(promql "up{job=\"$job\"}")" = "1" ]
   verifier "Prometheus : la cible $job est en ligne" $?
@@ -123,8 +124,9 @@ verifier "kv-go : kv_go_memory_used_bytes = used_memory de INFO ($page = $info)"
 
 # ---------- Exposition : les ports des métriques ----------
 ports=$(ss -tlnpH | grep rootlesskit | awk '{print $4}' | sort | xargs)
-[ "$ports" = "127.0.0.1:6380 127.0.0.1:8000" ]
-verifier "ports de Docker : 127.0.0.1:6380 et 127.0.0.1:8000 seulement (trouvés : $ports)" $?
+# 127.0.0.1:8001 depuis la V1.2 : le site de l'app Candidatures, par Caddy.
+[ "$ports" = "127.0.0.1:6380 127.0.0.1:8000 127.0.0.1:8001" ]
+verifier "ports de Docker : 127.0.0.1:6380, 8000 et 8001 seulement (trouvés : $ports)" $?
 for port in 9101 9121; do
   curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/metrics"
   [ $? = 7 ]
@@ -171,7 +173,7 @@ for reseau in homelab_metrics-http homelab_metrics-kv; do
   [ "$(docker network inspect --format '{{.Internal}}' "$reseau" 2>/dev/null)" = "true" ]
   verifier "$reseau est interne (aucune sortie)" $?
 done
-for paire in "kv-go=homelab_default homelab_metrics-kv" "caddy=homelab_back homelab_front homelab_monitoring"; do
+for paire in "kv-go=homelab_default homelab_metrics-kv" "caddy=homelab_back homelab_front homelab_monitoring homelab_web-candidatures"; do
   service=${paire%%=*}
   reseaux=$(docker inspect --format '{{range $nom, $_ := .NetworkSettings.Networks}}{{$nom}} {{end}}' \
     "$(docker compose ps -q "$service")" 2>/dev/null | xargs)

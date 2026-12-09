@@ -30,14 +30,15 @@ prefs=$(tailscale debug prefs 2>/dev/null \
 [ "$prefs" = "False None " ]
 verifier "ni Tailscale SSH, ni routes partagées, ni nœud de sortie (trouvé : $prefs)" $?
 
-# 2. Le relais : un seul, HTTPS sur 443, vers Caddy (127.0.0.1:8000). Et Funnel (publication sur Internet) coupé.
+# 2. Les relais : HTTPS sur 443 vers Caddy (127.0.0.1:8000), et depuis la V1.2 HTTPS sur 8443 vers le site de
+#    l'app Candidatures (127.0.0.1:8001). Rien d'autre. Et Funnel (publication sur Internet) coupé.
 relais=$(tailscale serve status --json 2>/dev/null | python3 -I -c '
 import json, sys
 d = json.load(sys.stdin)
 cibles = [h.get("Proxy") for web in (d.get("Web") or {}).values() for h in (web.get("Handlers") or {}).values()]
 print(sorted((d.get("TCP") or {}).keys()), cibles, bool(d.get("AllowFunnel")))' 2>/dev/null)
-[ "$relais" = "['443'] ['http://127.0.0.1:8000'] False" ]
-verifier "tailscale serve : HTTPS 443 → 127.0.0.1:8000 seulement, Funnel coupé (trouvé : $relais)" $?
+[ "$relais" = "['443', '8443'] ['http://127.0.0.1:8000', 'http://127.0.0.1:8001'] False" ]
+verifier "tailscale serve : 443 → 127.0.0.1:8000 et 8443 → 127.0.0.1:8001 seulement, Funnel coupé (trouvé : $relais)" $?
 tailscale funnel status 2>/dev/null | grep -q "(tailnet only)"
 verifier "tailscale funnel status : « tailnet only », rien sur Internet" $?
 

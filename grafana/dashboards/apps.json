@@ -1,7 +1,7 @@
 {
   "uid": "apps",
   "title": "Apps",
-  "description": "Ce qui se passe dans serveur-http et kv-go : leurs pages /metrics (V1.1). Fichier versionné : grafana/dashboards/apps.json.",
+  "description": "Ce qui se passe dans serveur-http, kv-go (V1.1) et l'app Candidatures (V1.2) : leurs pages /metrics. Fichier versionné : grafana/dashboards/apps.json.",
   "tags": [
     "homelab",
     "apps"
@@ -19,7 +19,7 @@
       "id": 1,
       "type": "stat",
       "title": "Apps en ligne",
-      "description": "Nombre d'apps que Prometheus arrive à lire (up == 1), sur 2 : serveur-http et kv-go.",
+      "description": "Nombre d'apps que Prometheus arrive à lire (up == 1), sur 3 : serveur-http, kv-go et Candidatures.",
       "gridPos": {
         "x": 0,
         "y": 0,
@@ -33,7 +33,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(up{job=~\"serveur-http|kv-go\"})",
+          "expr": "sum(up{job=~\"serveur-http|kv-go|candidatures\"})",
           "legendFormat": "",
           "instant": true
         }
@@ -49,7 +49,7 @@
               },
               {
                 "color": "green",
-                "value": 2
+                "value": 3
               }
             ]
           }
@@ -560,6 +560,197 @@
         },
         "tooltip": {
           "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "Candidatures",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Requêtes par seconde, par code",
+      "description": "Requêtes reçues par l'app, par code de réponse. 303 : les redirections après un formulaire ; 401 et 429 : des mots de passe refusés.",
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (code) (rate(candidatures_http_requests_total[$__rate_interval]))",
+          "legendFormat": "{{code}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Durée des requêtes",
+      "description": "Médiane (p50) et 95e percentile (p95) de la durée d'une requête, calculés depuis l'histogramme : 95 % des requêtes passent sous la courbe p95.",
+      "gridPos": {
+        "x": 12,
+        "y": 39,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(candidatures_http_request_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(candidatures_http_request_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "stat",
+      "title": "Candidatures en base",
+      "description": "Le nombre de candidatures dans l'app (la page /metrics ne donne que ce nombre, aucune donnée).",
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "candidatures_candidatures",
+          "legendFormat": "",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 19,
+      "type": "stat",
+      "title": "Mots de passe refusés en 24 h",
+      "description": "Connexions refusées par l'app : mauvais mot de passe (401) ou blocage de 15 minutes après 5 essais (429).",
+      "gridPos": {
+        "x": 12,
+        "y": 47,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(candidatures_http_requests_total{route=\"POST /connexion\",code=~\"401|429\"}[24h])) or vector(0)",
+          "legendFormat": "",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
         }
       }
     }

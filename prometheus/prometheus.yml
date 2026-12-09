@@ -33,3 +33,9 @@ scrape_configs:
   - job_name: kv-go
     static_configs:
       - targets: ["kv-go:9121"]
+
+  # V1.2 : l'app Candidatures, sur son réseau (metrics-candidatures). La page ne contient que des motifs de
+  # routes, des codes, des durées et le nombre de candidatures : aucune donnée de candidature.
+  - job_name: candidatures
+    static_configs:
+      - targets: ["candidatures:9090"]

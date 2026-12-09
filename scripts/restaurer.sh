@@ -2,7 +2,8 @@
 # Restauration du homelab depuis une sauvegarde de scripts/sauvegarder.sh : bash scripts/restaurer.sh backups/<date>
 # Utilisé par : moi, après une panne ou sur un PC neuf (section 5 du README, « Reconstruire depuis zéro »).
 # - La config (.env, secrets/) n'est remise que si elle manque : jamais écrasée.
-# - Les trois volumes sont VIDÉS, puis remplis avec la sauvegarde : leurs données actuelles sont perdues.
+# - Les volumes sont VIDÉS, puis remplis avec la sauvegarde : leurs données actuelles sont perdues. Celui de
+#   l'app Candidatures (V1.2) aussi, si la sauvegarde le contient : la copie de sa base y redevient la base.
 # À la fin, il lance tout le homelab (docker compose up -d).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,6 +15,11 @@ VOLUMES=(kv-go-data prometheus-data grafana-data)
 dossier=${1:?Usage : bash scripts/restaurer.sh backups/<date>}
 [ -f "$dossier/SHA256SUMS" ] || { echo "Pas de SHA256SUMS dans $dossier : ce n'est pas une sauvegarde."; exit 1; }
 dossier=$(cd "$dossier" && pwd) # chemin absolu, pour le monter dans le conteneur jetable
+# V1.2 : l'app Candidatures, si la sauvegarde la contient (celles d'avant la V1.2 ne l'ont pas).
+if [ -f "$dossier/candidatures-data.tar.gz" ]; then
+  SERVICES+=(candidatures)
+  VOLUMES+=(candidatures-data)
+fi
 
 # 1. Une archive abîmée ou modifiée est refusée avant de toucher à quoi que ce soit.
 (cd "$dossier" && sha256sum --check --quiet SHA256SUMS)
@@ -37,7 +43,8 @@ for v in "${VOLUMES[@]}"; do
   docker run --rm --network none --read-only --cap-drop ALL \
     --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges \
     -v "${projet}_$v:/volume" -v "$dossier:/sauvegarde:ro" \
-    "$ALPINE" sh -c 'find /volume -mindepth 1 -delete && tar -xzf "/sauvegarde/$1.tar.gz" -C /volume' sh "$v"
+    "$ALPINE" sh -c 'find /volume -mindepth 1 -delete && tar -xzf "/sauvegarde/$1.tar.gz" -C /volume &&
+      { [ "$1" != candidatures-data ] || mv /volume/sauvegarde.db /volume/candidatures.db; }' sh "$v"
   echo "Volume ${projet}_$v : restauré"
 done
 

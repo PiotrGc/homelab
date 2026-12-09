@@ -1,6 +1,6 @@
-# Le homelab : un seul « docker compose up -d » lance Caddy, serveur-http, kv-go et le monitoring
-# (Prometheus, node-exporter, Grafana), en Docker rootless. Depuis la V1.1, Prometheus lit aussi les
-# métriques des deux apps, chacune sur son propre réseau interne.
+# Le homelab : un seul « docker compose up -d » lance Caddy, serveur-http, kv-go, l'app Candidatures (V1.2)
+# et le monitoring (Prometheus, node-exporter, Grafana), en Docker rootless. Depuis la V1.1, Prometheus lit
+# aussi les métriques des apps, chacune sur son propre réseau interne.
 # Utilisé par : moi, et scripts/verifier-v0.5.sh et verifier-v1.1.sh (les tests de passage).
 # Ne contient aucun secret : les mots de passe sont dans secrets/ et le chemin du dossier partagé dans .env,
 # tous ignorés par Git. Marche à suivre : section 2 du README.
@@ -42,10 +42,14 @@ services:
     ports:
       # 127.0.0.1 obligatoire : sans lui, Docker écoute sur toutes les interfaces et contourne le pare-feu.
       - "127.0.0.1:8000:8080"
-    # front : son port publié. back : serveur-http. monitoring : Grafana, et Prometheus qui lit ses métriques.
+      # V1.2 : le site de l'app Candidatures, relayé par Tailscale sur le port 8443. Jamais hors de 127.0.0.1.
+      - "127.0.0.1:8001:8081"
+    # front : ses ports publiés. back : serveur-http. web-candidatures : l'app Candidatures (V1.2).
+    # monitoring : Grafana, et Prometheus qui lit ses métriques.
     networks:
       front:
       back:
+      web-candidatures:
       monitoring:
         # Adresse fixe : le site des métriques (:2020) n'écoute que sur elle (voir caddy/Caddyfile).
         ipv4_address: 10.213.37.2
@@ -105,7 +109,34 @@ services:
     mem_limit: 384m
     memswap_limit: 384m
 
-  # Lit toutes les 15 s les métriques de node-exporter, de Caddy et des deux apps, et les garde 15 jours.
+  # V1.2 : l'app Candidatures (https://github.com/PiotrGc/candidatures), mon suivi de candidatures. Elle a
+  # ses propres données (mes candidatures, mes CV) : elle n'est sur aucun réseau des autres apps. Caddy la
+  # sert sur un site à part (127.0.0.1:8001), que Tailscale relaie sur le port 8443 : une origine séparée de
+  # celle de serveur-http et de Grafana.
+  candidatures:
+    <<: *durci
+    image: ghcr.io/piotrgc/candidatures:v0.6.0@sha256:25090a14bab94a13a92d2ea024b99f716e3f7b311c49c63fdd19829b5a31bbfd
+    # Les options par défaut de l'image, avec des adresses fixes : le site n'écoute que sur web-candidatures
+    # (Caddy), les métriques que sur metrics-candidatures (Prometheus), comme kv-go.
+    command: ["-db", "/data/candidatures.db", "-fichiers", "/data/fichiers",
+      "-mot-de-passe", "/run/secrets/candidatures_password",
+      "-adresse", "10.213.40.2:8080", "-adresse-metriques", "10.213.41.2:9090"]
+    environment:
+      # Plafond souple de Go : une pièce jointe de 10 Mo est lue en mémoire. Sous la limite du conteneur.
+      GOMEMLIMIT: 96MiB
+    volumes:
+      # La base SQLite et les pièces jointes. Un volume nommé : il survit à « docker compose down ».
+      - "candidatures-data:/data"
+    secrets: [candidatures_password]
+    networks:
+      web-candidatures:
+        ipv4_address: 10.213.40.2
+      metrics-candidatures:
+        ipv4_address: 10.213.41.2
+    mem_limit: 128m
+    memswap_limit: 128m
+
+  # Lit toutes les 15 s les métriques de node-exporter, de Caddy et des apps, et les garde 15 jours.
   # Sa config : prometheus/prometheus.yml. Aucun port publié : Grafana l'interroge sur le réseau « monitoring ».
   prometheus:
     <<: *durci
@@ -123,12 +154,13 @@ services:
       - "./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"
       # Ses mesures survivent à « docker compose down ». Le dossier appartient déjà à nobody dans l'image.
       - "prometheus-data:/prometheus"
-    # metrics-http et metrics-kv : il y lit les métriques des apps, et rien d'autre (voir les -bind ci-dessus).
+    # metrics-http, metrics-kv et metrics-candidatures : il y lit les métriques des apps, et rien d'autre.
     networks:
       monitoring:
         ipv4_address: 10.213.37.3
       metrics-http:
       metrics-kv:
+      metrics-candidatures:
     mem_limit: 512m
     memswap_limit: 512m
 
@@ -242,10 +274,26 @@ networks:
         - subnet: 10.213.39.0/24
           ip_range: 10.213.39.128/25
 
+  # V1.2 : les deux réseaux de l'app Candidatures, internes, chacun avec un seul voisin : Caddy pour le site,
+  # Prometheus pour les métriques. serveur-http, kv-go et Grafana n'en voient aucun.
+  web-candidatures:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.213.40.0/24
+          ip_range: 10.213.40.128/25
+  metrics-candidatures:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.213.41.0/24
+          ip_range: 10.213.41.128/25
+
 volumes:
   kv-go-data:
   prometheus-data:
   grafana-data:
+  candidatures-data:
 
 secrets:
   serveur_http_password:
@@ -254,3 +302,6 @@ secrets:
   grafana_admin_password:
     # Le mot de passe du compte admin de Grafana, sans retour à la ligne final (voir le README).
     file: ./secrets/grafana_admin_password
+  candidatures_password:
+    # Le mot de passe de l'app Candidatures : une ligne, 12 caractères au moins, lisible par nobody (644).
+    file: ./secrets/candidatures_password

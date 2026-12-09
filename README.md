@@ -18,6 +18,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V0.6** : accès depuis le téléphone par Tailscale
 - [x] **V1.0** : sauvegardes testées, et une reconstruction complète depuis zéro avec ce README
 - [x] **V1.1** : les métriques de serveur-http et de kv-go dans Prometheus, et le tableau de bord « Apps » (validée le 05/12/2026, redémarrage compris)
+- [ ] **V1.2** : l'app [Candidatures](https://github.com/PiotrGc/candidatures), sur son propre site (Tailscale, port 8443), avec ses métriques et sa sauvegarde. Reste à faire par moi : les tests du téléphone et un redémarrage d'Arch (section 7)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -117,7 +118,7 @@ Les tests du téléphone :
 - l'interface de la box : aucune redirection de port.
 
 ## 4. Sauvegarder et restaurer
-`scripts/sauvegarder.sh` copie dans `backups/<date>/` la config locale (`.env` et `secrets/`, absents du dépôt) et les trois volumes : le journal AOF de kv-go, les mesures de Prometheus et la base de Grafana. Un fichier `SHA256SUMS` permet de vérifier les archives.
+`scripts/sauvegarder.sh` copie dans `backups/<date>/` la config locale (`.env` et `secrets/`, absents du dépôt) et les volumes : le journal AOF de kv-go, les mesures de Prometheus, la base de Grafana, et depuis la V1.2 la base et les pièces jointes de l'app Candidatures (copiées sans arrêter l'app, voir la section 7). Un fichier `SHA256SUMS` permet de vérifier les archives.
 
 ```sh
 bash scripts/sauvegarder.sh                    # quelques secondes ; kv-go, Prometheus et Grafana s'arrêtent pendant la copie
@@ -144,13 +145,15 @@ mkdir -p backups && cp -r /chemin/de/la/copie/<date> backups/
 #    sur Tailscale : corriger DOSSIER_PARTAGE ou GRAFANA_ROOT_URL dans .env, puis « docker compose up -d ».
 bash scripts/restaurer.sh backups/<date>
 
-# 5. L'accès distant : la section 3 (Tailscale), puis le relais.
+# 5. L'accès distant : la section 3 (Tailscale), puis les deux relais.
 tailscale serve --bg http://127.0.0.1:8000
+tailscale serve --bg --https=8443 http://127.0.0.1:8001
 
 # 6. Les tests : 0 échec attendu pour chacun.
 bash scripts/verifier-v0.6.sh
 bash scripts/verifier-v0.5.sh
 bash scripts/verifier-v1.1.sh
+bash scripts/verifier-v1.2.sh
 valkey-cli -p 6380 DBSIZE                      # les clés de kv-go sont revenues
 ```
 
@@ -163,11 +166,35 @@ bash scripts/sauvegarder.sh                    # d'abord une sauvegarde, pour po
 docker pull caddy:2.11.10-alpine && docker image inspect caddy:2.11.10-alpine --format '{{index .RepoDigests 0}}'
 # Changer la ligne « image: » de compose.yaml, puis relancer ce seul service :
 docker compose up -d caddy
-bash scripts/verifier-v0.6.sh && bash scripts/verifier-v0.5.sh && bash scripts/verifier-v1.1.sh
+bash scripts/verifier-v0.6.sh && bash scripts/verifier-v0.5.sh && bash scripts/verifier-v1.1.sh && bash scripts/verifier-v1.2.sh
 ```
 
-- Pour serveur-http et kv-go : un tag `v*` dans leur dépôt fait publier l'image par la CI sur GHCR, puis on change leur version ici.
+- Pour serveur-http, kv-go et Candidatures : un tag `v*` dans leur dépôt fait publier l'image par la CI sur GHCR, puis on change leur version ici.
 - En cas de problème : remettre l'ancienne version dans `compose.yaml`, `docker compose up -d`, et si les données ont changé de format, `bash scripts/restaurer.sh` avec la sauvegarde d'avant.
+
+## 7. L'app Candidatures (V1.2)
+Mon suivi de candidatures ([dépôt](https://github.com/PiotrGc/candidatures)). Elle a ses propres données (mes candidatures, mes CV) : elle est sur un site à part, une autre origine que serveur-http et Grafana.
+
+```sh
+# Son mot de passe : lisible par nobody dans le conteneur (644), dans secrets/ (700). Pour le lire : cat.
+openssl rand -hex 16 > secrets/candidatures_password && chmod 644 secrets/candidatures_password
+docker compose up -d
+
+# Le relais HTTPS de son site, sur le port 8443, à côté de celui du 443 (gardé par tailscaled au redémarrage).
+tailscale serve --bg --https=8443 http://127.0.0.1:8001
+
+# Les tests côté PC : 0 échec attendu. Il crée puis supprime une candidature fictive, et fait une sauvegarde.
+bash scripts/verifier-v1.2.sh
+```
+
+- L'app, depuis le PC : <http://localhost:8001> (`localhost` et pas `127.0.0.1` : son cookie de session est `Secure`, que les navigateurs n'acceptent en HTTP que pour `localhost`). Depuis le téléphone : `https://<nom du PC>.<tailnet>.ts.net:8443/`.
+- Ses données (la base SQLite et les pièces jointes) sont dans le volume `candidatures-data`. `scripts/sauvegarder.sh` les copie **sans arrêter l'app** : l'app écrit elle-même une copie cohérente de sa base (`-copie-vers`, un `VACUUM INTO`), puis un conteneur jetable archive cette copie et les fichiers.
+- Pour couper son accès distant : `tailscale serve --https=8443 off`.
+
+Les tests du téléphone (à la main) :
+- en 4G, Wi-Fi coupé : la connexion, l'ajout d'une candidature avec un PDF, puis le téléchargement de ce PDF ;
+- `https://<nom du PC>.<tailnet>.ts.net/` (port 443) ne mène jamais à l'app ;
+- après un redémarrage d'Arch : l'app et ses deux relais reviennent seuls, et `verifier-v1.2.sh` passe toujours.
 
 ## Architecture
 ```mermaid
@@ -183,13 +210,18 @@ flowchart LR
     prom -- "metrics-kv :9121" --> kv
     cli["valkey-cli (sur le PC)"] -- "127.0.0.1:6380" --> kv["kv-go"]
     kv --- aof[("volume AOF")]
+    serve -- ":8443 → 127.0.0.1:8001" --> caddy
+    caddy -- "site :8081" --> cand["Candidatures"]
+    prom -- "metrics-candidatures :9090" --> cand
+    cand --- cdata[("volume candidatures-data")]
+    backup -. "VACUUM INTO + tar" .-> cdata
     backup["scripts/sauvegarder.sh"] -. "tar" .-> aof
     gha["GitHub Actions"] --> ghcr[("GHCR")]
     ghcr -- "version épinglée" --> http
     ghcr -- "version épinglée" --> kv
 ```
 
-Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et serveur-http, interne), `monitoring` (Caddy, Prometheus, node-exporter, Grafana, interne), `default` (kv-go seul), et depuis la V1.1 un réseau interne par app pour ses métriques : `metrics-http` (Prometheus et serveur-http) et `metrics-kv` (Prometheus et kv-go). Tout ce qui est publié l'est sur `127.0.0.1`.
+Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et serveur-http, interne), `monitoring` (Caddy, Prometheus, node-exporter, Grafana, interne), `default` (kv-go seul), et depuis la V1.1 un réseau interne par app pour ses métriques : `metrics-http` (Prometheus et serveur-http) et `metrics-kv` (Prometheus et kv-go). Depuis la V1.2, l'app Candidatures a les deux siens, internes : `web-candidatures` (avec Caddy) et `metrics-candidatures` (avec Prometheus). Tout ce qui est publié l'est sur `127.0.0.1`.
 
 ## Choix de sécurité
 - **Docker rootless** : le démon tourne avec mon utilisateur, pas en root. Un conteneur qui s'échappe n'obtient pas les droits root.
@@ -206,6 +238,7 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Grafana et les fichiers partagés ont la même origine** (`/grafana/` et `/`). Un fichier HTML piégé dans le dossier partagé pourrait donc, en théorie, appeler l'API de Grafana avec ma session. serveur-http l'empêche : `nosniff` sur tout, `Content-Security-Policy: sandbox` sur les `.html` et `.svg` (les seuls types servis qui exécutent du script), et tout type inconnu est proposé au téléchargement. Séparer les origines (un port à part pour Grafana) reste possible plus tard.
 - **Les métriques de Caddy** (`:2020`) n'écoutent que sur son adresse du réseau `monitoring` : serveur-http, sur `back`, ne peut pas les lire.
 - **Les métriques des apps** (V1.1) n'ont pas de mot de passe. Chacune n'écoute que sur l'adresse de l'app dans son réseau de métriques (`-metrics-addr 10.213.38.2:9101` et `10.213.39.2:9121`) : ni le PC, ni Caddy (sur `back`), ni l'autre app ne les joignent. Prometheus, lui, n'écoute que sur son localhost et sur `monitoring` (`--web.listen-address`) : les apps, qui partagent un réseau avec lui, ne peuvent ni interroger son API ni joindre Grafana. Et kv-go n'écoute son port RESP que sur son adresse de `default` (`-bind 10.213.36.2`) : Prometheus ne lit que `/metrics`. Tout ça est vérifié par `scripts/verifier-v1.1.sh`, chaque essai « injoignable » avec un témoin qui, lui, doit passer.
+- **L'app Candidatures a une origine à elle** (V1.2) : le port 8443 de Tailscale, et un site à part dans Caddy. Elle refuse tout formulaire venu d'une autre origine, Grafana compris. Son site n'écoute que sur son adresse de `web-candidatures` (Caddy), ses métriques que sur celle de `metrics-candidatures` (Prometheus) : ni serveur-http, ni kv-go, ni Grafana ne la joignent, et elle ne joint personne. Ses métriques ne contiennent que des motifs de routes, des codes, des durées et un nombre de candidatures.
 - **Aucune donnée des clients dans les étiquettes des métriques** (ni chemin, ni IP, ni clé) : une méthode HTTP ou une commande inconnue compte dans `OTHER` ou `unknown`. Sinon, un client pourrait créer des milliers de séries et faire tomber Prometheus.
 
 ## Limites connues

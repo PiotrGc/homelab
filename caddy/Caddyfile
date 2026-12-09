@@ -20,6 +20,9 @@
 	servers :8080 {
 		name web
 	}
+	servers :8081 {
+		name candidatures
+	}
 }
 
 # Le site principal, sur le port 8080 du conteneur (au-dessus de 1024 : aucun droit spécial pour écouter).
@@ -65,6 +68,30 @@
 				# requête au lieu de recevoir un 503.
 				max_conns_per_host 8
 			}
+		}
+	}
+}
+
+# V1.2 : l'app Candidatures, sur un site à part. compose.yaml le publie sur 127.0.0.1:8001, que Tailscale
+# relaie en HTTPS sur le port 8443 : une autre origine que serveur-http et Grafana (port 443), donc un
+# formulaire de l'une ne peut rien envoyer à l'autre (l'app refuse tout POST d'une autre origine).
+:8081 {
+	log {
+		output stdout
+		format json
+	}
+
+	# Une pièce jointe fait 10 Mo au plus (l'app refuse au-delà) ; 11 Mo laisse la place de l'enveloppe du
+	# formulaire. Au-delà, Caddy répond 413 sans rien transmettre.
+	request_body {
+		max_size 11MB
+	}
+
+	# Les en-têtes passent tels quels : Host et Origin (la protection de l'app contre les autres origines),
+	# Cookie (la session).
+	reverse_proxy candidatures:8080 {
+		transport http {
+			dial_timeout 2s
 		}
 	}
 }
