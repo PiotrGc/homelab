@@ -34,6 +34,11 @@
 		format json
 	}
 
+	# V1.2 : le cookie de session de l'app Candidatures. Un port à part sépare les origines, pas les cookies :
+	# le navigateur l'envoie aussi à ce site (même hôte). Ni serveur-http ni Grafana n'en ont besoin : il est
+	# retiré de l'en-tête Cookie avant de leur transmettre la requête (les autres cookies, ceux de Grafana, restent).
+	request_header Cookie "__Host-session=[^;]*;?\s*" ""
+
 	# serveur-http n'attend aucun corps de requête, et Grafana seulement de petits JSON. Au-delà de 1 Mo,
 	# Caddy répond 413 sans rien transmettre.
 	request_body {
