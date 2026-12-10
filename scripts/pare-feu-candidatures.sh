@@ -20,7 +20,16 @@ pid=$(cat "$fichier")
 # nsenter : entrer dans les espaces de noms de ce processus (utilisateurs, réseau, montages). Dedans, on est
 # « root », mais seulement pour cet espace réseau-là : rien ne change sur le PC lui-même.
 dans() { nsenter -U --preserve-credentials -n -m -t "$pid" "$@"; }
-for _ in $(seq 60); do dans iptables -S DOCKER-USER >/dev/null 2>&1 && break; sleep 0.5; done
+# La chaîne DOCKER-USER, créée par Docker à son démarrage : on l'attend (30 s au plus), et sinon on dit
+# pourquoi (le message de nsenter ou d'iptables), au lieu de s'arrêter en silence.
+for _ in $(seq 60); do
+  if erreur=$(dans iptables -S DOCKER-USER 2>&1 >/dev/null); then break; fi
+  sleep 0.5
+done
+if [ -n "${erreur:-}" ] && ! dans iptables -S DOCKER-USER >/dev/null 2>&1; then
+  echo "pare-feu : impossible de lire la chaîne DOCKER-USER (processus $pid) : $erreur" >&2
+  exit 1
+fi
 
 for cible in "${INTERDITS[@]}"; do
   regle=(DOCKER-USER -s "$SOURCE" -d "$cible" -j DROP)
