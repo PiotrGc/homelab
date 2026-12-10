@@ -204,14 +204,6 @@ nano .env && docker compose up -d candidatures
 bash scripts/verifier-v1.3.sh
 ```
 
-Le pare-feu de sa sortie : l'app refuse déjà toute adresse privée, mais un conteneur qui sort sur Internet joint aussi le réseau local (la box, le PC par le Wi-Fi). `scripts/pare-feu-candidatures.sh` l'interdit en plus dans le réseau lui-même (chaîne `DOCKER-USER` de Docker rootless), et un service systemd le rejoue à chaque démarrage de Docker :
-
-```sh
-ln -s ~/code/homelab/systemd/candidatures-pare-feu.service ~/.config/systemd/user/
-systemctl --user daemon-reload && systemctl --user enable --now candidatures-pare-feu.service
-systemctl --user status candidatures-pare-feu.service   # les 5 règles DROP de 10.213.42.0/24
-```
-
 Dans l'app : Réglages, « Modèle de mail » (l'objet, le texte avec `{entreprise}`, le CV en PDF, 20 brouillons par jour au plus pour une adresse neuve), puis Candidatures, « Chercher des entreprises ».
 
 Les tests du téléphone (à la main) :
@@ -268,4 +260,5 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Derrière Caddy, serveur-http voit une seule IP : celle de Caddy.** Ses protections par IP valent donc pour tout le monde à la fois : 10 mauvais mots de passe en une minute bloquent aussi le bon pendant une minute (429), et Caddy garde au plus 8 connexions vers lui (la limite de serveur-http est de 10 par IP). Sans gravité tant que seuls mes appareils peuvent joindre Caddy.
 - **node-exporter ne mesure ni le réseau ni les autres disques.** Sans le réseau de l'hôte, `/proc/net` décrit le réseau du conteneur : ces collecteurs sont coupés. Et seul « / » est mesuré, puisque node-exporter ne voit que `/srv`.
 - **Prometheus joint encore le port principal de serveur-http** (8080, sur `metrics-http`) : serveur-http n'a pas d'option pour choisir son adresse d'écoute. Ce port demande le mot de passe.
+- **La sortie Internet de l'app Candidatures joint aussi le réseau local** (la box, le PC par le Wi-Fi ou par Tailscale). Seule la règle de l'app l'en empêche : toute adresse privée est refusée au moment de chaque connexion. Un pare-feu réseau demanderait un service root : sans root, le noyau interdit d'entrer dans l'espace réseau de Docker rootless.
 - **Pas de métriques par conteneur** (cAdvisor) : il lui faudrait le socket de Docker, et souvent `privileged`.

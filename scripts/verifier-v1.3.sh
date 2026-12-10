@@ -48,16 +48,10 @@ done
 # services du PC sur 127.0.0.1 (par la passerelle de slirp4netns). Témoin : la sortie elle-même marche (plus haut).
 depuis candidatures '! nc -z -w 3 10.213.36.2 6380 && ! nc -z -w 3 10.213.38.2 9101 && ! nc -z -w 3 10.213.37.3 9090 && ! nc -z -w 3 10.0.2.2 8000'
 verifier "l'app ne joint ni kv-go, ni les métriques de serveur-http, ni Prometheus, ni les ports du PC sur 127.0.0.1" $?
-# Le pare-feu (scripts/pare-feu-candidatures.sh) : sans lui, un conteneur avec une sortie joint aussi le réseau
-# local (mesuré le 10/12/2026 : la box sur 80 et 443, CUPS du PC sur 631). Avec lui, plus rien de privé.
-box=$(ip -4 route show default | awk '{print $3; exit}')
-ip_lan=$(ip -4 route get 1.1.1.1 2>/dev/null | grep -o 'src [0-9.]*' | cut -d' ' -f2)
-systemctl --user is-enabled --quiet candidatures-pare-feu.service && systemctl --user is-active --quiet candidatures-pare-feu.service
-verifier "service candidatures-pare-feu activé et passé" $?
-depuis candidatures "! nc -z -w 3 $box 80 && ! nc -z -w 3 $box 443 && ! nc -z -w 3 $ip_lan 631 && ! nc -z -w 3 $ip_lan 22"
-verifier "l'app ne joint ni la box ($box) ni le PC par le Wi-Fi ($ip_lan)" $?
-depuis candidatures 'nc -z -w 5 1.1.1.1 443'
-verifier "témoin : l'app joint toujours Internet (1.1.1.1:443)" $?
+# Limite connue (V1.3, mesurée le 10/12/2026, choix de Piotr) : par sa sortie, l'app joindrait aussi le réseau
+# local (la box, le PC par le Wi-Fi ou par Tailscale). Seule sa règle l'en empêche : internal/pistes refuse
+# toute adresse privée au moment de chaque connexion (testé, avec mutations). Un pare-feu réseau demanderait
+# un service root : le noyau (ptrace_scope) interdit d'entrer sans root dans l'espace réseau de Docker rootless.
 
 image=$(docker inspect --format '{{.Config.Image}}' "$conteneur" 2>/dev/null)
 [[ $image == ghcr.io/piotrgc/candidatures:v1.1.0@sha256:* ]]
