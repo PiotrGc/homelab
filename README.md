@@ -204,6 +204,14 @@ nano .env && docker compose up -d candidatures
 bash scripts/verifier-v1.3.sh
 ```
 
+Le pare-feu de sa sortie : l'app refuse déjà toute adresse privée, mais un conteneur qui sort sur Internet joint aussi le réseau local (la box, le PC par le Wi-Fi). `scripts/pare-feu-candidatures.sh` l'interdit en plus dans le réseau lui-même (chaîne `DOCKER-USER` de Docker rootless), et un service systemd le rejoue à chaque démarrage de Docker :
+
+```sh
+ln -s ~/code/homelab/systemd/candidatures-pare-feu.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now candidatures-pare-feu.service
+systemctl --user status candidatures-pare-feu.service   # les 5 règles DROP de 10.213.42.0/24
+```
+
 Dans l'app : Réglages, « Modèle de mail » (l'objet, le texte avec `{entreprise}`, le CV en PDF, 20 brouillons par jour au plus pour une adresse neuve), puis Candidatures, « Chercher des entreprises ».
 
 Les tests du téléphone (à la main) :
