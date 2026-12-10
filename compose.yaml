@@ -115,24 +115,30 @@ services:
   # celle de serveur-http et de Grafana.
   candidatures:
     <<: *durci
-    image: ghcr.io/piotrgc/candidatures:v1.0.0@sha256:4feae3484b64e105d1ff4c8d007d65eaffba33cda92b6c27717e91995cc50ef9
+    image: ghcr.io/piotrgc/candidatures:v1.1.0@sha256:8d218368bdcef42107d097d09245cc9028937d2d662daf93f078179c764d7a6c
     # Les options par défaut de l'image, avec des adresses fixes : le site n'écoute que sur web-candidatures
     # (Caddy), les métriques que sur metrics-candidatures (Prometheus), comme kv-go.
     command: ["-db", "/data/candidatures.db", "-fichiers", "/data/fichiers",
       "-mot-de-passe", "/run/secrets/candidatures_password",
-      "-adresse", "10.213.40.2:8080", "-adresse-metriques", "10.213.41.2:9090"]
+      "-adresse", "10.213.40.2:8080", "-adresse-metriques", "10.213.41.2:9090",
+      # V1.3 : l'adresse Gmail dédiée aux brouillons (dans .env : elle n'a rien à faire dans un dépôt public),
+      # et son mot de passe d'application, un secret que j'écris moi-même.
+      "-gmail-adresse", "${GMAIL_ADRESSE:?à définir dans .env, voir .env.example}",
+      "-gmail-mot-de-passe", "/run/secrets/gmail_mot_de_passe"]
     environment:
       # Plafond souple de Go : une pièce jointe de 10 Mo est lue en mémoire. Sous la limite du conteneur.
       GOMEMLIMIT: 96MiB
     volumes:
       # La base SQLite et les pièces jointes. Un volume nommé : il survit à « docker compose down ».
       - "candidatures-data:/data"
-    secrets: [candidatures_password]
+    secrets: [candidatures_password, gmail_mot_de_passe]
     networks:
       web-candidatures:
         ipv4_address: 10.213.40.2
       metrics-candidatures:
         ipv4_address: 10.213.41.2
+      # V1.3 : sa sortie vers Internet (l'API des entreprises, les sites, l'IMAP de Gmail). Rien n'y écoute.
+      sortie-candidatures:
     mem_limit: 128m
     memswap_limit: 128m
 
@@ -289,6 +295,15 @@ networks:
         - subnet: 10.213.41.0/24
           ip_range: 10.213.41.128/25
 
+  # V1.3 : la sortie Internet de l'app Candidatures, et d'elle seule. PAS « internal » : c'est son but. Aucun
+  # autre service n'y est, et l'app n'écoute pas sur ce réseau (son site et ses métriques sont sur les deux
+  # réseaux internes ci-dessus). Les adresses internes restent refusées par l'app elle-même (S14).
+  sortie-candidatures:
+    ipam:
+      config:
+        - subnet: 10.213.42.0/24
+          ip_range: 10.213.42.128/25
+
 volumes:
   kv-go-data:
   prometheus-data:
@@ -305,3 +320,6 @@ secrets:
   candidatures_password:
     # Le mot de passe de l'app Candidatures : une ligne, 12 caractères au moins, lisible par nobody (644).
     file: ./secrets/candidatures_password
+  gmail_mot_de_passe:
+    # V1.3 : le mot de passe d'application de l'adresse Gmail des brouillons (16 lettres), écrit par moi.
+    file: ./secrets/gmail_mot_de_passe

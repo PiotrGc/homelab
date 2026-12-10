@@ -19,6 +19,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.0** : sauvegardes testées, et une reconstruction complète depuis zéro avec ce README
 - [x] **V1.1** : les métriques de serveur-http et de kv-go dans Prometheus, et le tableau de bord « Apps » (validée le 05/12/2026, redémarrage compris)
 - [x] **V1.2** : l'app [Candidatures](https://github.com/PiotrGc/candidatures), sur son propre site (Tailscale, port 8443), avec ses métriques et sa sauvegarde (validée le 09/12/2026 : téléphone en 5G, redémarrage compris)
+- [ ] **V1.3** : l'app Candidatures (v1.1) cherche des entreprises et range des brouillons Gmail, par une sortie Internet à elle seule (section 7)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -190,6 +191,20 @@ bash scripts/verifier-v1.2.sh
 - L'app, depuis le PC : <http://localhost:8001> (`localhost` et pas `127.0.0.1` : son cookie de session est `Secure`, que les navigateurs n'acceptent en HTTP que pour `localhost`). Depuis le téléphone : `https://<nom du PC>.<tailnet>.ts.net:8443/`.
 - Ses données (la base SQLite et les pièces jointes) sont dans le volume `candidatures-data`. `scripts/sauvegarder.sh` les copie **sans arrêter l'app** : l'app écrit elle-même une copie cohérente de sa base (`-copie-vers`, un `VACUUM INTO`), puis un conteneur jetable archive cette copie et les fichiers.
 - Pour couper son accès distant : `tailscale serve --https=8443 off`.
+
+### Les brouillons Gmail (V1.3)
+L'app cherche des entreprises (l'API officielle `recherche-entreprises.api.gouv.fr`) et range des brouillons de candidature dans une adresse Gmail **dédiée**. **Elle n'envoie jamais de mail** : je relis et j'envoie depuis Gmail. Elle a pour ça une sortie Internet, par un réseau à elle seule (`sortie-candidatures`).
+
+```sh
+# 1. Créer l'adresse Gmail dédiée, activer sa validation en deux étapes, puis créer un mot de passe
+#    d'application (myaccount.google.com/apppasswords). Le coller ici, à la main (16 lettres) :
+nano secrets/gmail_mot_de_passe && chmod 644 secrets/gmail_mot_de_passe
+# 2. L'adresse, dans .env (GMAIL_ADRESSE=…), puis relancer l'app.
+nano .env && docker compose up -d candidatures
+bash scripts/verifier-v1.3.sh
+```
+
+Dans l'app : Réglages, « Modèle de mail » (l'objet, le texte avec `{entreprise}`, le CV en PDF, 20 brouillons par jour au plus pour une adresse neuve), puis Candidatures, « Chercher des entreprises ».
 
 Les tests du téléphone (à la main) :
 - en 4G, Wi-Fi coupé : la connexion, l'ajout d'une candidature avec un PDF, puis le téléchargement de ce PDF ;

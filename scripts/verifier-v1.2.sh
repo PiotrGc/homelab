@@ -77,8 +77,9 @@ durci=$(docker inspect --format '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}}
 [ "$durci" = "65534:65534 true [ALL] [no-new-privileges:true] 134217728" ]
 verifier "durcie : nobody, lecture seule, aucune capacité, no-new-privileges, 128 Mo (trouvé : $durci)" $?
 reseaux=$(docker inspect --format '{{range $nom, $_ := .NetworkSettings.Networks}}{{$nom}} {{end}}' "$conteneur" 2>/dev/null | xargs)
-[ "$reseaux" = "homelab_metrics-candidatures homelab_web-candidatures" ]
-verifier "sur ses deux réseaux seulement (trouvé : $reseaux)" $?
+# Depuis la V1.3, un troisième : sa sortie vers Internet (verifier-v1.3.sh).
+[ "$reseaux" = "homelab_metrics-candidatures homelab_sortie-candidatures homelab_web-candidatures" ]
+verifier "sur ses trois réseaux seulement (trouvé : $reseaux)" $?
 for reseau in homelab_web-candidatures homelab_metrics-candidatures; do
   [ "$(docker network inspect --format '{{.Internal}}' "$reseau" 2>/dev/null)" = "true" ]
   verifier "$reseau est interne (aucune sortie)" $?
