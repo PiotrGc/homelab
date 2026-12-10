@@ -44,6 +44,14 @@ for service in serveur-http prometheus grafana node-exporter; do
   verifier "$service n'a toujours aucune sortie vers Internet" $?
 done
 
+# Ce que le réseau de sortie, lui, bloque : les autres réseaux Docker (kv-go, serveur-http, Prometheus) et les
+# services du PC sur 127.0.0.1 (par la passerelle de slirp4netns). Témoin : la sortie elle-même marche (plus haut).
+depuis candidatures '! nc -z -w 3 10.213.36.2 6380 && ! nc -z -w 3 10.213.38.2 9101 && ! nc -z -w 3 10.213.37.3 9090 && ! nc -z -w 3 10.0.2.2 8000'
+verifier "l'app ne joint ni kv-go, ni les métriques de serveur-http, ni Prometheus, ni les ports du PC sur 127.0.0.1" $?
+# Limite connue (V1.3, mesurée le 10/12/2026) : un conteneur avec une sortie joint aussi le réseau local (la box, et
+# un port du PC ouvert sur le Wi-Fi). Seule la règle de l'app (internal/pistes, adresses privées refusées au moment
+# de la connexion) l'en empêche. Un pare-feu dans l'espace réseau de Docker rootless le ferait en plus.
+
 image=$(docker inspect --format '{{.Config.Image}}' "$conteneur" 2>/dev/null)
 [[ $image == ghcr.io/piotrgc/candidatures:v1.1.0@sha256:* ]]
 verifier "candidatures tourne en v1.1.0, épinglée par digest (trouvé : ${image:-pas lancé})" $?
