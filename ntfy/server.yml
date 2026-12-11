@@ -1,0 +1,29 @@
+# V1.4 : ntfy, le serveur de notifications du homelab. Mon téléphone (l'app ntfy) s'y abonne par Tailscale,
+# sur https://<pc>.<tailnet>.ts.net:8444 (base-url, dans .env : NTFY_BASE_URL). Aucun secret ici : les
+# comptes et les jetons sont dans secrets/ntfy.env (scripts/creer-ntfy.sh).
+listen-http: ":8080"
+# Derrière Caddy : l'adresse du client vient de X-Forwarded-For (pour ses limites de débit).
+behind-proxy: true
+
+# Privé : personne sans compte. piotr (admin) lit tout ; alertmanager écrit et lit le sujet « homelab » (la
+# lecture sert à verifier-v1.4.sh, qui vérifie qu'une alerte d'essai est bien arrivée).
+auth-file: /tmp/user.db
+auth-default-access: deny-all
+auth-access:
+  - "alertmanager:homelab:rw"
+
+# Les messages gardés 12 h, en mémoire (/tmp) : l'iPhone vient les chercher après le « réveil » (plus bas).
+cache-file: /tmp/cache.db
+cache-duration: 12h
+
+# iPhone : iOS ne laisse pas une app écouter un serveur en arrière-plan. ntfy envoie donc à ntfy.sh un
+# « réveil » qui ne contient que l'identifiant du message (jamais son texte) ; ntfy.sh le relaie par Apple,
+# et l'app vient chercher le vrai message ici, par Tailscale. Doc : « iOS instant notifications ».
+upstream-base-url: "https://ntfy.sh"
+
+# Le modèle de notification en français (templates/alerte.yml).
+template-dir: /etc/ntfy/templates
+
+# Pas d'inscription, pas de pièces jointes, pas de site web à part l'API.
+enable-signup: false
+web-root: disable

@@ -1,0 +1,29 @@
+# V1.4 : les règles d'alerte, évaluées par Prometheus toutes les 15 s. Une alerte qui dure plus que son
+# « for » part chez Alertmanager, qui l'envoie à ntfy, puis sur mon téléphone (alertmanager/alertmanager.yml).
+# titre et description : le texte de la notification (ntfy/templates/alerte.yml).
+groups:
+  - name: homelab
+    rules:
+      # Une cible que Prometheus n'arrive plus à lire : le service est tombé (ou ses métriques).
+      - alert: ServiceTombe
+        expr: up == 0
+        for: 2m
+        annotations:
+          titre: "{{ $labels.job }} ne répond plus"
+          description: "Prometheus n'arrive plus à lire {{ $labels.job }} depuis 2 minutes."
+
+      # Les deux disques du PC : « / » (le système) et « /home » (Docker et ses volumes, mes fichiers).
+      - alert: DisquePresquePlein
+        expr: 1 - node_filesystem_avail_bytes{mountpoint=~"/|/home"} / node_filesystem_size_bytes > 0.85
+        for: 10m
+        annotations:
+          titre: "Disque {{ $labels.mountpoint }} presque plein"
+          description: "Le disque {{ $labels.mountpoint }} est plein à {{ $value | humanizePercentage }} (alerte à 85 %)."
+
+      # Les candidatures à relancer (l'app Candidatures, v1.2). Seulement de 9 h à 21 h, heure de Paris en hiver
+      # (hour() est en UTC) : l'alerte s'éteint le soir et revient le lendemain matin, une notification par jour.
+      - alert: RelanceCandidature
+        expr: candidatures_a_relancer > 0 and on() hour() >= 8 and on() hour() < 20
+        annotations:
+          titre: "Candidatures à relancer"
+          description: "{{ $value }} candidature(s) à relancer aujourd'hui : voir l'accueil de l'app."

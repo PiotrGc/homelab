@@ -23,6 +23,9 @@
 	servers :8081 {
 		name candidatures
 	}
+	servers :8082 {
+		name ntfy
+	}
 }
 
 # Le site principal, sur le port 8080 du conteneur (au-dessus de 1024 : aucun droit spécial pour écouter).
@@ -98,6 +101,21 @@
 		transport http {
 			dial_timeout 2s
 		}
+	}
+}
+
+# V1.4 : ntfy, les notifications du téléphone, relayé par Tailscale (port 8444). ntfy demande lui-même un
+# compte (deny-all) : Caddy ne fait que relayer, sans couper les connexions qui restent ouvertes (l'app
+# attend ses messages).
+:8082 {
+	request_body {
+		max_size 64KB
+	}
+	reverse_proxy ntfy:8080 {
+		transport http {
+			dial_timeout 2s
+		}
+		flush_interval -1
 	}
 }
 

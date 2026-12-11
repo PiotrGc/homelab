@@ -173,7 +173,7 @@ for reseau in homelab_metrics-http homelab_metrics-kv; do
   [ "$(docker network inspect --format '{{.Internal}}' "$reseau" 2>/dev/null)" = "true" ]
   verifier "$reseau est interne (aucune sortie)" $?
 done
-for paire in "kv-go=homelab_default homelab_metrics-kv" "caddy=homelab_back homelab_front homelab_monitoring homelab_web-candidatures"; do
+for paire in "kv-go=homelab_default homelab_metrics-kv" "caddy=homelab_back homelab_front homelab_monitoring homelab_web-candidatures homelab_web-ntfy"; do
   service=${paire%%=*}
   reseaux=$(docker inspect --format '{{range $nom, $_ := .NetworkSettings.Networks}}{{$nom}} {{end}}' \
     "$(docker compose ps -q "$service")" 2>/dev/null | xargs)

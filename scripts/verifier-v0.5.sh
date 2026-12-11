@@ -142,7 +142,7 @@ done
 # Chaque service n'est que sur ses réseaux, et ces réseaux sont internes. Depuis la V1.1, serveur-http et
 # Prometheus sont aussi sur les réseaux des métriques (testés en détail par verifier-v1.1.sh).
 for paire in "serveur-http=homelab_back homelab_metrics-http" \
-  "prometheus=homelab_metrics-candidatures homelab_metrics-http homelab_metrics-kv homelab_monitoring" node-exporter=homelab_monitoring \
+  "prometheus=homelab_alertes homelab_metrics-candidatures homelab_metrics-http homelab_metrics-kv homelab_monitoring" node-exporter=homelab_monitoring \
   grafana=homelab_monitoring; do
   service=${paire%%=*}
   reseaux=$(docker inspect --format '{{range $nom, $_ := .NetworkSettings.Networks}}{{$nom}} {{end}}' \

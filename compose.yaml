@@ -44,12 +44,15 @@ services:
       - "127.0.0.1:8000:8080"
       # V1.2 : le site de l'app Candidatures, relayé par Tailscale sur le port 8443. Jamais hors de 127.0.0.1.
       - "127.0.0.1:8001:8081"
+      # V1.4 : ntfy, les notifications du téléphone, relayé par Tailscale sur le port 8444.
+      - "127.0.0.1:8002:8082"
     # front : ses ports publiés. back : serveur-http. web-candidatures : l'app Candidatures (V1.2).
     # monitoring : Grafana, et Prometheus qui lit ses métriques.
     networks:
       front:
       back:
       web-candidatures:
+      web-ntfy:
       monitoring:
         # Adresse fixe : le site des métriques (:2020) n'écoute que sur elle (voir caddy/Caddyfile).
         ipv4_address: 10.213.37.2
@@ -115,7 +118,7 @@ services:
   # celle de serveur-http et de Grafana.
   candidatures:
     <<: *durci
-    image: ghcr.io/piotrgc/candidatures:v1.1.0@sha256:8d218368bdcef42107d097d09245cc9028937d2d662daf93f078179c764d7a6c
+    image: ghcr.io/piotrgc/candidatures:v1.2.0@sha256:3be351ea8c0f126c147f7ce07237fb2ef0ff8a2d53daa11fedce1c727f6ae859
     # Les options par défaut de l'image, avec des adresses fixes : le site n'écoute que sur web-candidatures
     # (Caddy), les métriques que sur metrics-candidatures (Prometheus), comme kv-go.
     command: ["-db", "/data/candidatures.db", "-fichiers", "/data/fichiers",
@@ -158,6 +161,8 @@ services:
       - --web.listen-address=10.213.37.3:9090
     volumes:
       - "./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"
+      # V1.4 : les règles d'alerte.
+      - "./prometheus/alertes.yml:/etc/prometheus/alertes.yml:ro"
       # Ses mesures survivent à « docker compose down ». Le dossier appartient déjà à nobody dans l'image.
       - "prometheus-data:/prometheus"
     # metrics-http, metrics-kv et metrics-candidatures : il y lit les métriques des apps, et rien d'autre.
@@ -167,6 +172,8 @@ services:
       metrics-http:
       metrics-kv:
       metrics-candidatures:
+      # V1.4 : il envoie ses alertes à Alertmanager.
+      alertes:
     mem_limit: 512m
     memswap_limit: 512m
 
@@ -181,7 +188,9 @@ services:
       - --path.rootfs=/host/root
       # Seul le disque « / » est mesuré : « ^/.+ » exclut tous les autres points de montage, que /srv ne
       # laisse pas voir (leurs chiffres seraient ceux de « / », donc faux).
-      - --collector.filesystem.mount-points-exclude=^/.+
+      # V1.4 : sauf « /home » (Docker et ses volumes) : l'expression exclut tout chemin qui n'est ni « / » ni
+      # « /home » (Go n'a pas de « sauf », d'où ses morceaux : /x, /hx, /hox, /homx, /home…).
+      - --collector.filesystem.mount-points-exclude=^/([^h]|h[^o]|ho[^m]|hom[^e]|home.)
       # Sans le réseau de l'hôte (interdit ici), /proc/net décrit le réseau DU CONTENEUR : ces chiffres
       # seraient faux, on coupe ces collecteurs.
       - --no-collector.netdev
@@ -198,7 +207,49 @@ services:
       # Pourquoi pas « / » en montage non récursif : en rootless, le noyau le refuse (« MS_BIND: invalid
       # argument »), car il révélerait ce que cachent les montages verrouillés dessous (rapport V0.5).
       - "/srv:/host/root:ro"
+      # V1.4 : pareil pour « /home » : un dossier vide de ce disque, monté sur /srv/home (dossier vide créé une
+      # fois avec sudo, voir le README). Rien de /home n'est lisible.
+      - "${HOME}/.local/share/homelab/disque-home:/host/root/home:ro"
     networks: [monitoring]
+    mem_limit: 64m
+    memswap_limit: 64m
+
+  # V1.4 : reçoit les alertes de Prometheus et les envoie à ntfy. Sa config : alertmanager/alertmanager.yml.
+  alertmanager:
+    <<: *durci
+    image: prom/alertmanager:v0.35.1-distroless@sha256:7c19e38c427d0106cb556435547e2802bec1188b0193efadbf20424358f46b3c
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      # Les alertes déjà envoyées et les silences, en mémoire : un redémarrage peut renvoyer une alerte, rien de plus.
+      - --storage.path=/tmp/alertmanager
+      # Il tourne seul : pas de grappe d'Alertmanager à rejoindre.
+      - --cluster.listen-address=
+    tmpfs: [/tmp]
+    volumes:
+      - "./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro"
+    secrets: [ntfy_jeton_alertmanager]
+    # alertes : Prometheus le joint. notifications : il joint ntfy. Aucune sortie.
+    networks: [alertes, notifications]
+    mem_limit: 64m
+    memswap_limit: 64m
+
+  # V1.4 : ntfy, les notifications de mon téléphone (iPhone, l'app ntfy). Sa config : ntfy/server.yml. Mes
+  # comptes : secrets/ntfy.env (scripts/creer-ntfy.sh). Ses messages vivent 12 h en mémoire.
+  ntfy:
+    <<: *durci
+    image: binwiederhier/ntfy:v2.38.3@sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51
+    command: ["serve", "--config", "/etc/ntfy/server.yml"]
+    env_file: [./secrets/ntfy.env]
+    environment:
+      # L'adresse vue par le téléphone : https://<pc>.<tailnet>.ts.net:8444 (hors du dépôt : le nom du tailnet).
+      NTFY_BASE_URL: "${NTFY_BASE_URL:?à définir dans .env, voir .env.example}"
+    tmpfs: [/tmp]
+    volumes:
+      - "./ntfy/server.yml:/etc/ntfy/server.yml:ro"
+      - "./ntfy/templates:/etc/ntfy/templates:ro"
+    # web-ntfy : Caddy (le téléphone). notifications : Alertmanager. sortie-ntfy : le « réveil » de l'iPhone
+    # par ntfy.sh (seulement l'identifiant du message, jamais son texte).
+    networks: [web-ntfy, notifications, sortie-ntfy]
     mem_limit: 64m
     memswap_limit: 64m
 
@@ -304,6 +355,32 @@ networks:
         - subnet: 10.213.42.0/24
           ip_range: 10.213.42.128/25
 
+  # V1.4 : les alertes. Internes : Prometheus et Alertmanager, puis Alertmanager et ntfy, puis Caddy et ntfy.
+  alertes:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.213.43.0/24
+          ip_range: 10.213.43.128/25
+  notifications:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.213.44.0/24
+          ip_range: 10.213.44.128/25
+  web-ntfy:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.213.45.0/24
+          ip_range: 10.213.45.128/25
+  # La sortie de ntfy, et de lui seul, pour le « réveil » de l'iPhone par ntfy.sh. PAS « internal ».
+  sortie-ntfy:
+    ipam:
+      config:
+        - subnet: 10.213.46.0/24
+          ip_range: 10.213.46.128/25
+
 volumes:
   kv-go-data:
   prometheus-data:
@@ -320,6 +397,9 @@ secrets:
   candidatures_password:
     # Le mot de passe de l'app Candidatures : une ligne, 12 caractères au moins, lisible par nobody (644).
     file: ./secrets/candidatures_password
+  ntfy_jeton_alertmanager:
+    # V1.4 : le jeton d'Alertmanager pour publier dans ntfy (scripts/creer-ntfy.sh), lisible par nobody (644).
+    file: ./secrets/ntfy_jeton_alertmanager
   gmail_mot_de_passe:
     # V1.3 : le mot de passe d'application de l'adresse Gmail des brouillons (16 lettres), écrit par moi.
     file: ./secrets/gmail_mot_de_passe

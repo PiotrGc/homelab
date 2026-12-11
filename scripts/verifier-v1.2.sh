@@ -114,8 +114,9 @@ relais=$(tailscale serve status --json 2>/dev/null | python3 -I -c '
 import json, sys
 d = json.load(sys.stdin)
 print(sorted((d.get("TCP") or {}).keys()), {k.rsplit(":", 1)[1]: [h.get("Proxy") for h in (w.get("Handlers") or {}).values()] for k, w in (d.get("Web") or {}).items()}, bool(d.get("AllowFunnel")))' 2>/dev/null)
-[ "$relais" = "['443', '8443'] {'443': ['http://127.0.0.1:8000'], '8443': ['http://127.0.0.1:8001']} False" ]
-verifier "tailscale serve : 443 → 8000 et 8443 → 8001, Funnel coupé (trouvé : $relais)" $?
+# Depuis la V1.4, un troisième relais : ntfy (8444 → 8002).
+[ "$relais" = "['443', '8443', '8444'] {'443': ['http://127.0.0.1:8000'], '8443': ['http://127.0.0.1:8001'], '8444': ['http://127.0.0.1:8002']} False" ]
+verifier "tailscale serve : 443 → 8000, 8443 → 8001, 8444 → 8002, Funnel coupé (trouvé : $relais)" $?
 curl -s -D "$tmp/entetes" -o /dev/null --max-time 10 "https://$hote:8443/connexion"
 grep -qi "^content-security-policy: default-src 'none'" "$tmp/entetes" && grep -q '^HTTP/[0-9.]* 200' "$tmp/entetes"
 verifier "https://<pc>.ts.net:8443/ : l'app, en HTTPS avec un certificat valide" $?

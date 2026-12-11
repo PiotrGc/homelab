@@ -20,6 +20,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.1** : les métriques de serveur-http et de kv-go dans Prometheus, et le tableau de bord « Apps » (validée le 05/12/2026, redémarrage compris)
 - [x] **V1.2** : l'app [Candidatures](https://github.com/PiotrGc/candidatures), sur son propre site (Tailscale, port 8443), avec ses métriques et sa sauvegarde (validée le 09/12/2026 : téléphone en 5G, redémarrage compris)
 - [ ] **V1.3** : l'app Candidatures (v1.1) cherche des entreprises et range des brouillons Gmail, par une sortie Internet à elle seule (section 7)
+- [ ] **V1.4** : les alertes sur mon téléphone : un service tombé, un disque presque plein, une candidature à relancer (Alertmanager et ntfy, section 8)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -211,6 +212,32 @@ Les tests du téléphone (à la main) :
 - `https://<nom du PC>.<tailnet>.ts.net/` (port 443) ne mène jamais à l'app ;
 - après un redémarrage d'Arch : l'app et ses deux relais reviennent seuls, et `verifier-v1.2.sh` passe toujours.
 
+## 8. Les alertes sur le téléphone (V1.4)
+Prometheus évalue 3 règles (`prometheus/alertes.yml`) :
+- **un service tombé** depuis 2 minutes ;
+- **un disque presque plein** (« / » ou « /home » à 85 %) ;
+- **des candidatures à relancer** (une notification par jour, de 9 h à 21 h).
+
+Alertmanager les regroupe et les envoie à **ntfy**, qui les pousse sur mon iPhone. Le texte reste chez moi. ntfy.sh ne reçoit qu'un « réveil » avec l'identifiant du message : l'app vient chercher le vrai texte sur mon serveur, par Tailscale.
+
+```sh
+# 1. Une fois : le point de montage du disque /home pour node-exporter (deux dossiers vides), puis les comptes
+#    de ntfy (je tape mon mot de passe ; le jeton d'Alertmanager est tiré au hasard).
+sudo mkdir /srv/home && mkdir -p ~/.local/share/homelab/disque-home
+bash scripts/creer-ntfy.sh
+# 2. L'adresse de ntfy vue par le téléphone, dans .env : NTFY_BASE_URL=https://<pc>.<tailnet>.ts.net:8444
+nano .env && docker compose up -d
+# 3. Le relais HTTPS de ntfy, sur le port 8444 (gardé par tailscaled au redémarrage).
+tailscale serve --bg --https=8444 http://127.0.0.1:8002
+# 4. Les tests : 0 échec attendu. Ils envoient une alerte d'essai, qui arrive aussi sur le téléphone.
+bash scripts/verifier-v1.4.sh
+```
+
+Sur l'iPhone :
+1. Installer l'app **ntfy**.
+2. Dans ses réglages, ajouter mon serveur (`NTFY_BASE_URL`) avec l'identifiant `piotr` et mon mot de passe, puis m'abonner au sujet `homelab`.
+3. Pour des notifications sans son, comme mes autres apps : Réglages > Notifications > ntfy > Sons, coupé.
+
 ## Architecture
 ```mermaid
 flowchart LR
@@ -229,6 +256,11 @@ flowchart LR
     caddy -- "site :8081" --> cand["Candidatures"]
     prom -- "metrics-candidatures :9090" --> cand
     cand --- cdata[("volume candidatures-data")]
+    prom -- "alertes" --> am["Alertmanager"]
+    am -- "notifications" --> ntfy["ntfy"]
+    serve -- ":8444 → 127.0.0.1:8002" --> caddy
+    caddy -- "site :8082" --> ntfy
+    ntfy -. "réveil (identifiant seul)" .-> ntfysh["ntfy.sh → Apple"]
     backup -. "VACUUM INTO + tar" .-> cdata
     backup["scripts/sauvegarder.sh"] -. "tar" .-> aof
     gha["GitHub Actions"] --> ghcr[("GHCR")]
@@ -254,6 +286,7 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Les métriques de Caddy** (`:2020`) n'écoutent que sur son adresse du réseau `monitoring` : serveur-http, sur `back`, ne peut pas les lire.
 - **Les métriques des apps** (V1.1) n'ont pas de mot de passe. Chacune n'écoute que sur l'adresse de l'app dans son réseau de métriques (`-metrics-addr 10.213.38.2:9101` et `10.213.39.2:9121`) : ni le PC, ni Caddy (sur `back`), ni l'autre app ne les joignent. Prometheus, lui, n'écoute que sur son localhost et sur `monitoring` (`--web.listen-address`) : les apps, qui partagent un réseau avec lui, ne peuvent ni interroger son API ni joindre Grafana. Et kv-go n'écoute son port RESP que sur son adresse de `default` (`-bind 10.213.36.2`) : Prometheus ne lit que `/metrics`. Tout ça est vérifié par `scripts/verifier-v1.1.sh`, chaque essai « injoignable » avec un témoin qui, lui, doit passer.
 - **L'app Candidatures a une origine à elle** (V1.2) : le port 8443 de Tailscale, et un site à part dans Caddy. Elle refuse tout formulaire venu d'une autre origine, Grafana compris. Son site n'écoute que sur son adresse de `web-candidatures` (Caddy), ses métriques que sur celle de `metrics-candidatures` (Prometheus) : ni serveur-http, ni kv-go, ni Grafana ne la joignent, et elle ne joint personne. Ses métriques ne contiennent que des motifs de routes, des codes, des durées et un nombre de candidatures.
+- **Les alertes restent chez moi** (V1.4) : ntfy est privé (`deny-all`, un compte pour moi, un jeton pour Alertmanager, mots de passe hachés en bcrypt dans `secrets/`). Il n'est joint que par Caddy, sur `127.0.0.1:8002`, relayé par Tailscale. Sa seule sortie (`sortie-ntfy`, à lui seul) sert au réveil de l'iPhone : ntfy.sh ne reçoit que l'identifiant du message et l'empreinte de l'adresse du sujet, jamais son texte. Alertmanager n'a aucune sortie.
 - **Aucune donnée des clients dans les étiquettes des métriques** (ni chemin, ni IP, ni clé) : une méthode HTTP ou une commande inconnue compte dans `OTHER` ou `unknown`. Sinon, un client pourrait créer des milliers de séries et faire tomber Prometheus.
 
 ## Limites connues
@@ -261,4 +294,7 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **node-exporter ne mesure ni le réseau ni les autres disques.** Sans le réseau de l'hôte, `/proc/net` décrit le réseau du conteneur : ces collecteurs sont coupés. Et seul « / » est mesuré, puisque node-exporter ne voit que `/srv`.
 - **Prometheus joint encore le port principal de serveur-http** (8080, sur `metrics-http`) : serveur-http n'a pas d'option pour choisir son adresse d'écoute. Ce port demande le mot de passe.
 - **La sortie Internet de l'app Candidatures joint aussi le réseau local** (la box, le PC par le Wi-Fi ou par Tailscale). Seule la règle de l'app l'en empêche : toute adresse privée est refusée au moment de chaque connexion. Un pare-feu réseau demanderait un service root : sans root, le noyau interdit d'entrer dans l'espace réseau de Docker rootless.
+- **Si Alertmanager ou ntfy tombent, aucune alerte ne part**, celle-là comprise : personne ne surveille le surveillant. Grafana et `verifier-v1.4.sh` le montrent.
+- **Les heures de l'alerte de relance** sont en UTC (9 h-21 h à Paris en hiver, 10 h-22 h en été) : Prometheus n'a pas de fuseau horaire.
+- **Les messages de ntfy vivent en mémoire** (12 h) : un redémarrage les efface. Les notifications déjà reçues restent sur le téléphone.
 - **Pas de métriques par conteneur** (cAdvisor) : il lui faudrait le socket de Docker, et souvent `privileged`.

@@ -1,0 +1,9 @@
+# V1.4 : la notification d'une alerte d'Alertmanager, en français (le modèle « alertmanager » de ntfy est en
+# anglais). Les champs viennent du webhook d'Alertmanager ; titre et description, de prometheus/alertes.yml.
+title: |
+  {{- $a := index .alerts 0 -}}
+  {{- if eq .status "resolved" }}Réglé : {{ end }}{{ $a.annotations.titre }}
+message: |
+  {{- range .alerts }}
+  {{- if eq .status "resolved" }}Réglé : {{ end }}{{ .annotations.description }}
+  {{ end -}}

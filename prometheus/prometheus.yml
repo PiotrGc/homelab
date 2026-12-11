@@ -7,6 +7,15 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+# V1.4 : les règles d'alerte, et Alertmanager qui les envoie sur mon téléphone (par ntfy).
+rule_files:
+  - /etc/prometheus/alertes.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
 scrape_configs:
   # Prometheus lui-même : savoir s'il va bien (mémoire, nombre de séries, durée des lectures).
   - job_name: prometheus
