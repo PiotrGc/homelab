@@ -1,6 +1,7 @@
 # V1.4 : ntfy, le serveur de notifications du homelab. Mon téléphone (l'app ntfy) s'y abonne par Tailscale,
 # sur https://<pc>.<tailnet>.ts.net:8444 (base-url, dans .env : NTFY_BASE_URL). Aucun secret ici : les
 # comptes et les jetons sont dans secrets/ntfy.env (scripts/creer-ntfy.sh).
+# Le port ; les adresses exactes sont dans compose.yaml (NTFY_LISTEN_HTTP), qui l'emporte.
 listen-http: ":8080"
 # Derrière Caddy : l'adresse du client vient de X-Forwarded-For (pour ses limites de débit).
 behind-proxy: true

@@ -59,6 +59,11 @@ depuis ntfy 'nc -z -w 5 ntfy.sh 443'
 verifier "ntfy joint ntfy.sh (le réveil de l'iPhone)" $?
 depuis ntfy '! nc -z -w 3 10.213.36.2 6380 && ! nc -z -w 3 10.213.37.3 9090 && ! nc -z -w 3 10.213.40.2 8080'
 verifier "ntfy ne joint ni kv-go, ni Prometheus, ni l'app Candidatures" $?
+# L'API d'Alertmanager n'a pas de mot de passe : seul Prometheus la joint (témoin : lui, il la joint).
+depuis prometheus 'nc -z -w 3 alertmanager 9093' && depuis ntfy '! nc -z -w 3 alertmanager 9093 && ! nc -z -w 3 10.213.43.2 9093'
+verifier "l'API d'Alertmanager : Prometheus la joint, ntfy non" $?
+depuis alertmanager 'nc -z -w 3 ntfy 8080' && depuis ntfy '! nc -z -w 3 127.0.0.1 8080'
+verifier "ntfy écoute pour Alertmanager, mais pas sur toutes ses adresses (ni sur sa sortie)" $?
 
 # ---------- ntfy : privé, et seulement sur 127.0.0.1 et Tailscale ----------
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'http://127.0.0.1:8002/homelab/json?poll=1')

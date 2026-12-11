@@ -224,12 +224,18 @@ services:
       - --storage.path=/tmp/alertmanager
       # Il tourne seul : pas de grappe d'Alertmanager à rejoindre.
       - --cluster.listen-address=
+      # Son API (sans mot de passe : elle peut faire taire une alerte) n'écoute que sur son adresse dans
+      # « alertes », pour Prometheus. ntfy, sur « notifications », ne la joint pas (relecture de sécurité).
+      - --web.listen-address=10.213.43.2:9093
     tmpfs: [/tmp]
     volumes:
       - "./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro"
     secrets: [ntfy_jeton_alertmanager]
     # alertes : Prometheus le joint. notifications : il joint ntfy. Aucune sortie.
-    networks: [alertes, notifications]
+    networks:
+      alertes:
+        ipv4_address: 10.213.43.2
+      notifications:
     mem_limit: 64m
     memswap_limit: 64m
 
@@ -243,13 +249,21 @@ services:
     environment:
       # L'adresse vue par le téléphone : https://<pc>.<tailnet>.ts.net:8444 (hors du dépôt : le nom du tailnet).
       NTFY_BASE_URL: "${NTFY_BASE_URL:?à définir dans .env, voir .env.example}"
+      # Il n'écoute que sur ses adresses de web-ntfy (Caddy) et de notifications (Alertmanager) : jamais sur sa
+      # sortie, sortie-ntfy.
+      NTFY_LISTEN_HTTP: "10.213.45.2:8080,10.213.44.2:8080"
     tmpfs: [/tmp]
     volumes:
       - "./ntfy/server.yml:/etc/ntfy/server.yml:ro"
       - "./ntfy/templates:/etc/ntfy/templates:ro"
     # web-ntfy : Caddy (le téléphone). notifications : Alertmanager. sortie-ntfy : le « réveil » de l'iPhone
     # par ntfy.sh (seulement l'identifiant du message, jamais son texte).
-    networks: [web-ntfy, notifications, sortie-ntfy]
+    networks:
+      web-ntfy:
+        ipv4_address: 10.213.45.2
+      notifications:
+        ipv4_address: 10.213.44.2
+      sortie-ntfy:
     mem_limit: 64m
     memswap_limit: 64m
 
