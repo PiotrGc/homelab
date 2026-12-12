@@ -125,9 +125,10 @@ verifier "docker compose config : ni privileged, ni socket Docker, ni réseau de
 
 # node-exporter ne voit du disque « / » que /srv : ni /etc, ni /run (où vit le socket de Docker). Tout dans
 # le même conteneur : si l'exec échouait, le test échouerait aussi, au lieu de passer pour une mauvaise raison.
+# Depuis la V1.4, /host/root/home existe : un dossier VIDE (la taille du disque /home), jamais mon /home.
 docker compose exec -T node-exporter sh -c \
-  '[ -d /host/root ] && [ ! -e /host/root/etc ] && [ ! -e /host/root/run ] && [ ! -e /host/root/home ]' >/dev/null 2>&1
-verifier "node-exporter : ni /etc, ni /run, ni /home du PC visibles (seul /srv est monté)" $?
+  '[ -d /host/root ] && [ ! -e /host/root/etc ] && [ ! -e /host/root/run ] && [ -z "$(ls -A /host/root/home 2>/dev/null)" ]' >/dev/null 2>&1
+verifier "node-exporter : ni /etc, ni /run, ni /home du PC visibles (seuls /srv et un dossier vide sont montés)" $?
 
 ports=$(ss -tlnpH | grep rootlesskit | awk '{print $4}' | sort | xargs)
 # 127.0.0.1:8001 depuis la V1.2 : le site de l'app Candidatures, par Caddy.
