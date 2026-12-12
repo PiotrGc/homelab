@@ -37,8 +37,9 @@ import json, sys
 d = json.load(sys.stdin)
 cibles = [h.get("Proxy") for web in (d.get("Web") or {}).values() for h in (web.get("Handlers") or {}).values()]
 print(sorted((d.get("TCP") or {}).keys()), cibles, bool(d.get("AllowFunnel")))' 2>/dev/null)
-[ "$relais" = "['443', '8443'] ['http://127.0.0.1:8000', 'http://127.0.0.1:8001'] False" ]
-verifier "tailscale serve : 443 → 127.0.0.1:8000 et 8443 → 127.0.0.1:8001 seulement, Funnel coupé (trouvé : $relais)" $?
+# Depuis la V1.4, 8444 : ntfy.
+[ "$relais" = "['443', '8443', '8444'] ['http://127.0.0.1:8000', 'http://127.0.0.1:8001', 'http://127.0.0.1:8002'] False" ]
+verifier "tailscale serve : 443 → 8000, 8443 → 8001 et 8444 → 8002 seulement, Funnel coupé (trouvé : $relais)" $?
 tailscale funnel status 2>/dev/null | grep -q "(tailnet only)"
 verifier "tailscale funnel status : « tailnet only », rien sur Internet" $?
 

@@ -132,8 +132,9 @@ verifier "node-exporter : ni /etc, ni /run, ni /home du PC visibles (seuls /srv 
 
 ports=$(ss -tlnpH | grep rootlesskit | awk '{print $4}' | sort | xargs)
 # 127.0.0.1:8001 depuis la V1.2 : le site de l'app Candidatures, par Caddy.
-[ "$ports" = "127.0.0.1:6380 127.0.0.1:8000 127.0.0.1:8001" ]
-verifier "ports de Docker : 127.0.0.1:6380, 8000 et 8001 seulement (trouvés : $ports)" $?
+# Depuis la V1.4, 8002 : ntfy.
+[ "$ports" = "127.0.0.1:6380 127.0.0.1:8000 127.0.0.1:8001 127.0.0.1:8002" ]
+verifier "ports de Docker : 127.0.0.1:6380, 8000, 8001 et 8002 seulement (trouvés : $ports)" $?
 for port in 8080 2019 2020 3000 9090 9100; do
   curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/"
   [ $? = 7 ] # 7 : connexion refusée
