@@ -82,9 +82,12 @@ verifier "ntfy répond par Tailscale ($base, code $code)" $?
 
 # ---------- Une alerte d'essai, de bout en bout ----------
 jeton=$(cat "$coffre"/ntfy_jeton_alertmanager 2>/dev/null)
+# Un nom d'alerte neuf à chaque passage : Alertmanager regroupe par alertname et ne renotifie pas une alerte
+# déjà envoyée avant repeat_interval (12 h). Avec un nom fixe, un 2e passage dans la journée échouait (V1.6).
+essai=$(date +%s)
 fin=$(date -u -d '+2 minutes' +%Y-%m-%dT%H:%M:%SZ)
 docker compose exec -T prometheus wget -qO- --header 'Content-Type: application/json' \
-  --post-data "[{\"labels\":{\"alertname\":\"EssaiHomelab\"},\"annotations\":{\"titre\":\"Essai du homelab\",\"description\":\"Alerte d'essai de verifier-v1.4.sh : tout marche.\"},\"endsAt\":\"$fin\"}]" \
+  --post-data "[{\"labels\":{\"alertname\":\"EssaiHomelab$essai\"},\"annotations\":{\"titre\":\"Essai du homelab\",\"description\":\"Alerte d'essai de verifier-v1.4.sh : tout marche.\"},\"endsAt\":\"$fin\"}]" \
   http://alertmanager:9093/api/v2/alerts >/dev/null 2>&1
 echo "       (alerte d'essai envoyée : elle arrive en 30 s environ, aussi sur le téléphone)"
 recu=1
