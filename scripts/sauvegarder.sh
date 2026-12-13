@@ -17,7 +17,9 @@ SERVICES=(kv-go prometheus grafana)
 VOLUMES=(kv-go-data prometheus-data grafana-data)
 
 # Les vrais noms des volumes sont préfixés par le nom du projet (« name: homelab » en tête de compose.yaml).
-projet=$(docker compose config | sed -n '1s/^name: //p')
+# V1.5 : --no-env-resolution, pour sauvegarder même coffre verrouillé (sans lui, Compose exige l'env_file de
+# ntfy, qui n'existe qu'après « coffre deverrouiller »).
+projet=$(docker compose config --no-env-resolution | sed -n '1s/^name: //p')
 [ -n "$projet" ] || { echo "Nom du projet introuvable dans compose.yaml."; exit 1; }
 
 # umask 077 : le dossier et les archives ne sont lisibles que par moi. Pas d'effet sur le contenu des
@@ -28,7 +30,8 @@ dossier="backups/$(date +%Y-%m-%d_%H%M%S)"
 mkdir "$dossier"
 
 # 1. La config locale, sans laquelle rien ne redémarre : le chemin du dossier partagé, l'adresse de Grafana,
-#    les mots de passe. tar garde les droits de chaque fichier.
+#    les mots de passe (depuis la V1.5, le coffre chiffré secrets/coffre.chiffre ; les anciens fichiers en clair
+#    tant qu'ils sont là). tar garde les droits de chaque fichier.
 tar -czf "$dossier/config.tar.gz" .env secrets
 
 # 2. Les volumes. On arrête d'abord ceux qui écrivent, et on note lesquels tournaient pour ne relancer
@@ -56,7 +59,7 @@ done
 #    L'archive sort sur la sortie standard, écrite par ce script (donc à moi, en 600).
 vol_cand="${projet}_candidatures-data"
 if docker volume inspect "$vol_cand" >/dev/null 2>&1; then
-  image_cand=$(docker compose config --images candidatures)
+  image_cand=$(docker compose config --no-env-resolution --images candidatures) # V1.5 : voir « projet » plus haut
   jetable=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges)
   # Une copie restée d'une sauvegarde interrompue empêcherait la nouvelle (l'app n'écrase jamais un fichier).
   "${jetable[@]}" --user 65534:65534 -v "$vol_cand:/volume" "$ALPINE" rm -f /volume/sauvegarde.db

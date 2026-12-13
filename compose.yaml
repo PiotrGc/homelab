@@ -2,8 +2,9 @@
 # et le monitoring (Prometheus, node-exporter, Grafana), en Docker rootless. Depuis la V1.1, Prometheus lit
 # aussi les métriques des apps, chacune sur son propre réseau interne.
 # Utilisé par : moi, et scripts/verifier-v0.5.sh et verifier-v1.1.sh (les tests de passage).
-# Ne contient aucun secret : les mots de passe sont dans secrets/ et le chemin du dossier partagé dans .env,
-# tous ignorés par Git. Marche à suivre : section 2 du README.
+# Ne contient aucun secret : depuis la V1.5, les mots de passe viennent du coffre (secrets/coffre.chiffre),
+# déposés en mémoire par « coffre deverrouiller » (scripts/demarrer.sh) ; le chemin du dossier partagé est dans
+# .env. Tous ignorés par Git. Marche à suivre : section 2 du README, et « Coffre de secrets ».
 name: homelab
 
 # Les verrous communs à tous les services, écrits une seule fois. « x- » : Compose ignore ce bloc, et
@@ -240,12 +241,15 @@ services:
     memswap_limit: 64m
 
   # V1.4 : ntfy, les notifications de mon téléphone (iPhone, l'app ntfy). Sa config : ntfy/server.yml. Mes
-  # comptes : secrets/ntfy.env (scripts/creer-ntfy.sh). Ses messages vivent 12 h en mémoire.
+  # comptes : ntfy_env dans le coffre (créés par scripts/creer-ntfy.sh). Ses messages vivent 12 h en mémoire.
   ntfy:
     <<: *durci
     image: binwiederhier/ntfy:v2.38.3@sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51
     command: ["serve", "--config", "/etc/ntfy/server.yml"]
-    env_file: [./secrets/ntfy.env]
+    # V1.5 : lu dans le tmpfs du coffre (nom ntfy_env : le coffre refuse le point). Compose recopie ces variables
+    # dans la config du conteneur, SUR LE DISQUE (essai V1.5) : ntfy redémarre donc au boot sans le coffre. Fichier
+    # absent (coffre verrouillé) : « docker compose up » et « config » échouent pour tout le projet.
+    env_file: ["${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/ntfy_env"]
     environment:
       # L'adresse vue par le téléphone : https://<pc>.<tailnet>.ts.net:8444 (hors du dépôt : le nom du tailnet).
       NTFY_BASE_URL: "${NTFY_BASE_URL:?à définir dans .env, voir .env.example}"
@@ -404,16 +408,26 @@ volumes:
 secrets:
   serveur_http_password:
     # Un fichier d'une ligne, 12 caractères au moins, modifiable par moi seul (sinon serveur-http refuse de démarrer).
-    file: ./secrets/serveur_http_password
+    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus en clair sur le disque. Absent, le
+    # service ne démarre pas (« bind source path does not exist ») : il attend scripts/demarrer.sh (D17).
+    file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/serveur_http_password"
   grafana_admin_password:
     # Le mot de passe du compte admin de Grafana, sans retour à la ligne final (voir le README).
-    file: ./secrets/grafana_admin_password
+    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus en clair sur le disque. Absent, le
+    # service ne démarre pas (« bind source path does not exist ») : il attend scripts/demarrer.sh (D17).
+    file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/grafana_admin_password"
   candidatures_password:
     # Le mot de passe de l'app Candidatures : une ligne, 12 caractères au moins, lisible par nobody (644).
-    file: ./secrets/candidatures_password
+    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus en clair sur le disque. Absent, le
+    # service ne démarre pas (« bind source path does not exist ») : il attend scripts/demarrer.sh (D17).
+    file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/candidatures_password"
   ntfy_jeton_alertmanager:
     # V1.4 : le jeton d'Alertmanager pour publier dans ntfy (scripts/creer-ntfy.sh), lisible par nobody (644).
-    file: ./secrets/ntfy_jeton_alertmanager
+    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus en clair sur le disque. Absent, le
+    # service ne démarre pas (« bind source path does not exist ») : il attend scripts/demarrer.sh (D17).
+    file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/ntfy_jeton_alertmanager"
   gmail_mot_de_passe:
     # V1.3 : le mot de passe d'application de l'adresse Gmail des brouillons (16 lettres), écrit par moi.
-    file: ./secrets/gmail_mot_de_passe
+    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus en clair sur le disque. Absent, le
+    # service ne démarre pas (« bind source path does not exist ») : il attend scripts/demarrer.sh (D17).
+    file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/gmail_mot_de_passe"

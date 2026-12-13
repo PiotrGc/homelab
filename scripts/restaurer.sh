@@ -4,7 +4,7 @@
 # - La config (.env, secrets/) n'est remise que si elle manque : jamais écrasée.
 # - Les volumes sont VIDÉS, puis remplis avec la sauvegarde : leurs données actuelles sont perdues. Celui de
 #   l'app Candidatures (V1.2) aussi, si la sauvegarde le contient : la copie de sa base y redevient la base.
-# À la fin, il lance tout le homelab (docker compose up -d).
+# À la fin, il lance tout le homelab (docker compose up -d). Depuis la V1.5, le coffre doit être déverrouillé.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,6 +29,13 @@ echo "Empreintes : OK"
 #    gardés tels quels (644 pour que nobody lise les secrets), sans le masque du shell (umask).
 tar -xzpf "$dossier/config.tar.gz" --skip-old-files
 chmod 700 secrets
+
+# V1.5 : les secrets viennent du coffre (secrets/coffre.chiffre, remis ci-dessus), déposés en mémoire par
+# « coffre deverrouiller ». Verrouillé, Compose ne crée aucun conteneur : on s'arrête AVANT de vider les volumes.
+docker compose config --quiet || {
+  echo "Coffre verrouillé ? Lance « coffre deverrouiller » (COFFRE_FICHIER=$PWD/secrets/coffre.chiffre), puis relance ce script." >&2
+  exit 1
+}
 
 # 3. Les conteneurs et les volumes sont créés sans être lancés (« --no-start ») : Compose crée les volumes
 #    avec ses étiquettes, et les services qui écrivent dedans restent arrêtés pendant la copie.

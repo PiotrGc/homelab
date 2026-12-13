@@ -21,6 +21,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.2** : l'app [Candidatures](https://github.com/PiotrGc/candidatures), sur son propre site (Tailscale, port 8443), avec ses métriques et sa sauvegarde (validée le 09/12/2026 : téléphone en 5G, redémarrage compris)
 - [ ] **V1.3** : l'app Candidatures (v1.1) cherche des entreprises et range des brouillons Gmail, par une sortie Internet à elle seule (section 7)
 - [ ] **V1.4** : les alertes sur mon téléphone : un service tombé, un disque presque plein, une candidature à relancer (Alertmanager et ntfy, section 8)
+- [ ] **V1.5** : les secrets lus dans un coffre chiffré, déposés en mémoire au démarrage (`scripts/demarrer.sh`, section 9)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -70,6 +71,8 @@ openssl rand -hex 16 > secrets/serveur_http_password && chmod 644 secrets/serveu
 # Le mot de passe du compte admin de Grafana, SANS retour à la ligne final (tr -d), pour qu'il n'en fasse pas partie.
 openssl rand -hex 16 | tr -d '\n' > secrets/grafana_admin_password && chmod 644 secrets/grafana_admin_password
 
+# Depuis la V1.5, ces fichiers vont ensuite dans le coffre (section 9), et « docker compose up -d » devient :
+# bash scripts/demarrer.sh
 docker compose up -d
 
 # Les tests de passage de la version en cours : 0 échec attendu. Ils arrêtent puis relancent serveur-http, et
@@ -129,6 +132,7 @@ bash scripts/restaurer.sh backups/<date>       # VIDE les trois volumes, les rem
 
 - La copie passe par un conteneur Alpine jetable, sans réseau et avec le seul droit utile (`DAC_READ_SEARCH` pour lire, `CHOWN`, `DAC_OVERRIDE` et `FOWNER` pour restaurer), car les fichiers des volumes appartiennent à `nobody`.
 - La restauration vérifie d'abord les empreintes : une archive abîmée est refusée avant de toucher à quoi que ce soit. Elle ne remplace jamais un `.env` ou un secret déjà présent.
+- **Depuis la V1.5**, la sauvegarde contient le coffre chiffré (`secrets/coffre.chiffre`), et la restauration demande le coffre déverrouillé (section 9).
 - **Une sauvegarde contient les mots de passe.** `backups/` est ignoré par Git et fermé aux autres comptes (700). Elle reste sur ce PC : pour survivre à une panne du disque, la copier ailleurs (clé USB, autre disque).
 
 ## 5. Reconstruire depuis zéro
@@ -145,6 +149,8 @@ mkdir -p backups && cp -r /chemin/de/la/copie/<date> backups/
 
 # 4. La restauration. Ensuite, si le dossier partagé n'est plus au même endroit, ou si le PC a un autre nom
 #    sur Tailscale : corriger DOSSIER_PARTAGE ou GRAFANA_ROOT_URL dans .env, puis « docker compose up -d ».
+#    V1.5 : coffre installé et COFFRE_FICHIER posée (section 9). La 1re fois, restaurer.sh remet le coffre puis
+#    s'arrête : « coffre deverrouiller », puis le relancer.
 bash scripts/restaurer.sh backups/<date>
 
 # 5. L'accès distant : la section 3 (Tailscale), puis les deux relais.
@@ -238,6 +244,40 @@ Sur l'iPhone :
 2. Dans ses réglages, ajouter mon serveur (`NTFY_BASE_URL`) avec l'identifiant `piotr` et mon mot de passe, puis m'abonner au sujet `homelab`.
 3. Pour des notifications sans son, comme mes autres apps : Réglages > Notifications > ntfy > Sons, coupé.
 
+## 9. Coffre de secrets (V1.5)
+Depuis la V1.5, les mots de passe ne sont plus lus en clair dans `secrets/`. Ils sont dans un coffre chiffré, `secrets/coffre.chiffre` (mon outil `coffre`, dépôt `~/code/coffre`). `coffre deverrouiller` les dépose **en mémoire** (un tmpfs) dans `/run/user/1000/coffre/` : dossier en 700, un fichier en 644 par secret, lisible par `nobody` dans les conteneurs. Compose les monte de là (`${XDG_RUNTIME_DIR}/coffre/<nom>` dans `compose.yaml`).
+
+### Démarrer après un redémarrage du PC
+```sh
+bash scripts/demarrer.sh        # je tape le mot de passe du coffre
+```
+Au boot, Docker relance seul Caddy, kv-go, Prometheus, node-exporter, et ntfy (ses variables sont gardées par Docker, voir les limites). **serveur-http, l'app Candidatures, Alertmanager et Grafana attendent**, arrêtés : leur secret n'existe pas encore (essai V1.5 : `docker restart` refuse, « no such file or directory », et le conteneur reste arrêté ; le comportement au vrai boot est à confirmer au premier redémarrage). Pendant ce temps, **aucune alerte ne part** (Alertmanager est arrêté). `demarrer.sh` déverrouille le coffre, recrée ces quatre services (`--force-recreate`, voir plus bas), puis lance le reste.
+
+### La migration (une fois)
+```sh
+# coffre installé : ~/code/coffre/README.md, « Installer » (TOUJOURS le binaire --release).
+echo 'export COFFRE_FICHIER=$HOME/code/homelab/secrets/coffre.chiffre' >> ~/.zshrc && exec zsh
+bash scripts/migrer-vers-coffre.sh   # crée le coffre s'il manque (mot de passe maître : 12 caractères au moins),
+                                     # importe les 6 fichiers de secrets/ (ntfy.env devient ntfy_env)
+bash scripts/demarrer.sh             # bascule les conteneurs sur le coffre
+bash scripts/sauvegarder.sh          # une sauvegarde qui contient le coffre
+bash scripts/verifier-v1.5.sh --deploye
+```
+`migrer-vers-coffre.sh` copie les fichiers dans un dossier temporaire en mémoire (700), les importe, puis les écrase et les supprime, même en cas d'erreur. **Il ne supprime pas les originaux de `secrets/`** : ce sera la V1.0 du coffre, avec le changement de ces mots de passe (ils ont été en clair sur le disque et dans les sauvegardes).
+
+### Ce qui change
+- **`docker compose up -d` seul, coffre verrouillé, est refusé pour tout le projet** (« env file …/coffre/ntfy_env not found ») : passer par `scripts/demarrer.sh`. `docker compose ps`, `logs`, `exec`, `stop` et `start` marchent toujours.
+- **Changer un secret** : `coffre ajouter <nom> --remplacer` (ou `coffre generer`), puis `bash scripts/demarrer.sh`.
+- **Pourquoi `--force-recreate`** (essais V1.5) : `deverrouiller` pose chaque secret sous un nouveau fichier et écrase l'ancien de zéros ; un conteneur en marche, qui garde l'ancien fichier monté, y lit des zéros. Un simple `up -d` ne recrée rien (rien n'a changé dans `compose.yaml`), et `restart` remonte le chemin enregistré à la création (avant la migration : `./secrets/…`).
+- **Sauvegarde** : `config.tar.gz` contient `secrets/coffre.chiffre`, et `sauvegarder.sh` marche aussi coffre verrouillé. **Restauration** : le coffre doit être déverrouillé ; sinon `restaurer.sh` s'arrête avant de toucher aux volumes (il a déjà remis `secrets/coffre.chiffre` s'il manquait) : `coffre deverrouiller`, puis le relancer.
+- `scripts/creer-ntfy.sh` écrit encore dans `secrets/` : après lui, remettre `ntfy_env` et `ntfy_jeton_alertmanager` dans le coffre (`coffre supprimer`, puis `coffre importer`). Les anciens `verifier-v*.sh` lisent encore les originaux de `secrets/`.
+
+### Limites
+- **Les variables de ntfy sont sur le disque.** Compose recopie le contenu de `ntfy_env` (les hachages bcrypt des comptes, et **le jeton d'Alertmanager en clair**) dans la config du conteneur, que Docker écrit dans `~/.local/share/docker/containers/<id>/config.v2.json` (600, disque `/home`), et que `docker inspect` affiche (essai V1.5). C'est aussi pourquoi ntfy redémarre seul au boot.
+- **Un conteneur garde l'ancien secret jusqu'à sa recréation**, et y lit des zéros si le secret a été remplacé : toujours `scripts/demarrer.sh` après un changement.
+- **`coffre verrouiller` pendant que le homelab tourne casse le redémarrage automatique** : une app à secret qui plante ne revient plus seule (fichier absent), et celles qui relisent leur fichier y lisent des zéros. Ne verrouiller qu'après `docker compose down`.
+- **Un swap sur disque** recevrait des pages du tmpfs : ce PC n'a que zram (`coffre deverrouiller` avertit sinon).
+
 ## Architecture
 ```mermaid
 flowchart LR
@@ -277,7 +317,7 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Accès à distance par Tailscale seulement**, qui relaie vers `127.0.0.1`. Aucune redirection de port sur la box, et Tailscale Funnel n'est pas activé.
 - **kv-go n'a pas de mot de passe**, donc il reste sur `127.0.0.1` et n'est jamais relayé par Tailscale.
 - **Le nom de mon tailnet n'est pas dans le dépôt** : l'adresse de Grafana vient de `.env` (`GRAFANA_ROOT_URL`).
-- **Aucun secret dans le dépôt** : ils vivent dans `secrets/` et `.env`, que Git ignore. Compose les lit avec ses `secrets:`.
+- **Aucun secret dans le dépôt** : ils vivent dans `secrets/` et `.env`, que Git ignore. Compose les lit avec ses `secrets:`. Depuis la V1.5, ils sont chiffrés (`secrets/coffre.chiffre`) et n'existent en clair qu'en mémoire, dans `/run/user/1000/coffre/` (section 9).
 - **Images épinglées par version**, jamais `latest`. Les actions GitHub sont épinglées par leur SHA.
 - **Réseaux séparés** : serveur-http est seul avec Caddy sur un réseau `internal` (aucune sortie vers Internet), le monitoring (Prometheus, node-exporter, Grafana) sur un autre réseau `internal` avec Caddy, et kv-go sur un troisième, que Caddy ne voit pas.
 - **node-exporter sans privilège** : pas de `pid: host` ni de réseau de l'hôte. Il lit `/proc` et `/sys` du PC en lecture seule, et pour la taille du disque « / », seulement `/srv` (vide) : ni `/etc`, ni `/home`, ni `/run`, où vit le socket de Docker. Un montage non récursif de `/` est refusé par le noyau en rootless.
@@ -298,4 +338,5 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Si Alertmanager ou ntfy tombent, aucune alerte ne part**, celle-là comprise : personne ne surveille le surveillant. Grafana et `verifier-v1.4.sh` le montrent.
 - **Les heures de l'alerte de relance** sont en UTC (9 h-21 h à Paris en hiver, 10 h-22 h en été) : Prometheus n'a pas de fuseau horaire.
 - **Les messages de ntfy vivent en mémoire** (12 h) : un redémarrage les efface. Les notifications déjà reçues restent sur le téléphone.
+- **Le coffre de secrets** (V1.5) a ses propres limites : les variables de ntfy sur le disque, un redémarrage du PC qui demande mon mot de passe, `coffre verrouiller` à éviter pendant que le homelab tourne (section 9).
 - **Pas de métriques par conteneur** (cAdvisor) : il lui faudrait le socket de Docker, et souvent `privileged`.
