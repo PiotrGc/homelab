@@ -408,26 +408,26 @@ volumes:
 secrets:
   serveur_http_password:
     # Un fichier d'une ligne, 12 caractères au moins, modifiable par moi seul (sinon serveur-http refuse de démarrer).
-    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus en clair sur le disque. Absent, le
+    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus lu en clair depuis le disque. Absent, le
     # service ne démarre pas (« bind source path does not exist ») : il attend scripts/demarrer.sh (D17).
     file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/serveur_http_password"
   grafana_admin_password:
     # Le mot de passe du compte admin de Grafana, sans retour à la ligne final (voir le README).
-    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus en clair sur le disque. Absent, le
+    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus lu en clair depuis le disque. Absent, le
     # service ne démarre pas (« bind source path does not exist ») : il attend scripts/demarrer.sh (D17).
     file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/grafana_admin_password"
   candidatures_password:
     # Le mot de passe de l'app Candidatures : une ligne, 12 caractères au moins, lisible par nobody (644).
-    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus en clair sur le disque. Absent, le
+    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus lu en clair depuis le disque. Absent, le
     # service ne démarre pas (« bind source path does not exist ») : il attend scripts/demarrer.sh (D17).
     file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/candidatures_password"
   ntfy_jeton_alertmanager:
     # V1.4 : le jeton d'Alertmanager pour publier dans ntfy (scripts/creer-ntfy.sh), lisible par nobody (644).
-    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus en clair sur le disque. Absent, le
+    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus lu en clair depuis le disque. Absent, le
     # service ne démarre pas (« bind source path does not exist ») : il attend scripts/demarrer.sh (D17).
     file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/ntfy_jeton_alertmanager"
   gmail_mot_de_passe:
     # V1.3 : le mot de passe d'application de l'adresse Gmail des brouillons (16 lettres), écrit par moi.
-    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus en clair sur le disque. Absent, le
+    # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus lu en clair depuis le disque. Absent, le
     # service ne démarre pas (« bind source path does not exist ») : il attend scripts/demarrer.sh (D17).
     file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/gmail_mot_de_passe"

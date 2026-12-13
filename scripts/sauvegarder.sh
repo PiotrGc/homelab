@@ -39,6 +39,14 @@ tar -czf "$dossier/config.tar.gz" .env secrets
 actifs=$(docker compose ps --status running --services)
 relancer=()
 for s in "${SERVICES[@]}"; do grep -qx "$s" <<<"$actifs" && relancer+=("$s"); done
+# V1.5 (relecture) : grafana monte un secret du coffre. Si son fichier n'est pas déverrouillé, l'arrêter
+# pour la copie l'empêcherait de repartir (« no such file or directory ») : on refuse AVANT tout arrêt.
+for s in "${relancer[@]}"; do
+  if [ "$s" = grafana ] && [ ! -f "${XDG_RUNTIME_DIR:-/absent}/coffre/grafana_admin_password" ]; then
+    echo "grafana tourne mais son secret n'est pas déverrouillé : lance scripts/demarrer.sh, puis sauvegarde." >&2
+    exit 1
+  fi
+done
 trap '[ ${#relancer[@]} -gt 0 ] && docker compose --progress quiet start "${relancer[@]}"' EXIT
 docker compose --progress quiet stop "${SERVICES[@]}"
 

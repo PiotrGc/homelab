@@ -15,6 +15,8 @@ command -v coffre >/dev/null || { echo "coffre n'est pas installé (voir ~/code/
 # Pas de « coffre verrouiller » avant : essai V1.5, Docker ne crée jamais de dossier vide à la place d'un secret
 # absent (Compose monte les secrets en « --mount », qui refuse un chemin absent), et deverrouiller remplace les
 # fichiers déjà là.
+# Entre deverrouiller et la recréation ci-dessous, un conteneur à secret encore en marche lit des zéros :
+# quelques secondes, voulu (l'ancienne valeur est effacée). Si deverrouiller échoue, rien n'est recréé.
 coffre deverrouiller
 
 # Les services qui montent un secret du coffre, lus dans compose.yaml (aucune liste à tenir à jour ici).
@@ -28,5 +30,8 @@ mapfile -t a_secret < <(docker compose config --format json \
 #    dans compose.yaml) ;
 #  - « restart » remonte le chemin enregistré à la création du conteneur : après la migration (V1.5), ce
 #    serait encore ./secrets/… ; seul un conteneur recréé prend le chemin du coffre.
-docker compose up -d --force-recreate "${a_secret[@]}" && docker compose up -d
+# Deux lignes, pas un « && » : sous set -e, l'échec d'une commande au milieu d'une chaîne « && » n'arrête
+# pas le script, qui annoncerait « démarré » alors que les conteneurs lisent des zéros (relecture V1.5).
+docker compose up -d --force-recreate "${a_secret[@]}"
+docker compose up -d
 echo "Homelab démarré. Services à secret recréés : ${a_secret[*]}."

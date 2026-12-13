@@ -4,7 +4,8 @@
 #   bash scripts/migrer-vers-coffre.sh
 # S'il n'existe pas, le coffre est créé (coffre init : je choisis son mot de passe, 12 caractères au moins).
 # Les fichiers sont copiés dans un dossier en mémoire (tmpfs, 700), importés, puis écrasés et supprimés, même
-# en cas d'erreur. Les originaux de secrets/ ne sont PAS supprimés : ce sera la V1.0 du coffre, avec le
+# en cas d'erreur ou de Ctrl-C (pas après un kill -9 ou une coupure : la copie reste alors en mémoire, en 700,
+# jusqu'au redémarrage). Les originaux de secrets/ ne sont PAS supprimés : ce sera la V1.0 du coffre, avec le
 # changement de ces mots de passe (ils ont été en clair sur le disque et dans les sauvegardes).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,18 +22,15 @@ for nom in "${NOMS[@]}"; do
   [ -f "secrets/$nom" ] || { echo "secrets/$nom manque : rien n'est fait." >&2; exit 1; }
 done
 
-if [ ! -e "$COFFRE_FICHIER" ]; then
-  echo "Pas encore de coffre : création. Choisis son mot de passe maître (12 caractères au moins)."
-  coffre init
-fi
-
 # Le dossier temporaire : dans $XDG_RUNTIME_DIR (un tmpfs, en mémoire), fermé aux autres comptes.
 umask 077
 copie=""
 effacer_copie() {
   # Zéros sur chaque fichier puis suppression (shred -u), puis le dossier. Sans effet s'il n'existe pas.
   if [ -n "$copie" ] && [ -d "$copie" ]; then
-    find "$copie" -type f -exec shred -u -z -- {} + && rmdir -- "$copie"
+    # Si shred échoue, on supprime quand même (sur un tmpfs, rm suffit), et on le dit.
+    find "$copie" -type f -exec shred -u -z -- {} + && rmdir -- "$copie" \
+      || { rm -rf -- "$copie"; echo "Effacement par shred raté : copie supprimée par rm." >&2; }
   fi
 }
 trap effacer_copie EXIT
@@ -41,9 +39,17 @@ trap 'exit 130' INT TERM HUP
 copie=$(mktemp -d -p "${XDG_RUNTIME_DIR:?absente : ouvrir une session systemd}" coffre-migration.XXXXXX)
 [ "$(stat -f -c %T "$copie")" = tmpfs ] || { echo "$copie n'est pas un tmpfs : arrêt (jamais de copie en clair sur le disque)." >&2; exit 1; }
 
+if [ ! -e "$COFFRE_FICHIER" ]; then
+  echo "Pas encore de coffre : création. Choisis son mot de passe maître (12 caractères au moins)."
+  coffre init
+fi
+
 for nom in "${NOMS[@]}"; do
   cp -- "secrets/$nom" "$copie/${nom//./_}"
 done
 
 echo "Import de ${#NOMS[@]} secrets. Tape le mot de passe du coffre."
-coffre importer "$copie" && effacer_copie && coffre lister
+# Trois lignes : sous set -e, chacune arrête le script si elle échoue (le trap EXIT efface la copie).
+coffre importer "$copie"
+effacer_copie
+coffre lister

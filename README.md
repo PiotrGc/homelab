@@ -132,7 +132,7 @@ bash scripts/restaurer.sh backups/<date>       # VIDE les trois volumes, les rem
 
 - La copie passe par un conteneur Alpine jetable, sans réseau et avec le seul droit utile (`DAC_READ_SEARCH` pour lire, `CHOWN`, `DAC_OVERRIDE` et `FOWNER` pour restaurer), car les fichiers des volumes appartiennent à `nobody`.
 - La restauration vérifie d'abord les empreintes : une archive abîmée est refusée avant de toucher à quoi que ce soit. Elle ne remplace jamais un `.env` ou un secret déjà présent.
-- **Depuis la V1.5**, la sauvegarde contient le coffre chiffré (`secrets/coffre.chiffre`), et la restauration demande le coffre déverrouillé (section 9).
+- **Depuis la V1.5**, la sauvegarde contient le coffre chiffré (`secrets/coffre.chiffre`), **et encore les originaux en clair de `secrets/` jusqu'à la V1.0 du coffre**, et la restauration demande le coffre déverrouillé (section 9).
 - **Une sauvegarde contient les mots de passe.** `backups/` est ignoré par Git et fermé aux autres comptes (700). Elle reste sur ce PC : pour survivre à une panne du disque, la copier ailleurs (clé USB, autre disque).
 
 ## 5. Reconstruire depuis zéro
@@ -269,11 +269,12 @@ bash scripts/verifier-v1.5.sh --deploye
 - **`docker compose up -d` seul, coffre verrouillé, est refusé pour tout le projet** (« env file …/coffre/ntfy_env not found ») : passer par `scripts/demarrer.sh`. `docker compose ps`, `logs`, `exec`, `stop` et `start` marchent toujours.
 - **Changer un secret** : `coffre ajouter <nom> --remplacer` (ou `coffre generer`), puis `bash scripts/demarrer.sh`.
 - **Pourquoi `--force-recreate`** (essais V1.5) : `deverrouiller` pose chaque secret sous un nouveau fichier et écrase l'ancien de zéros ; un conteneur en marche, qui garde l'ancien fichier monté, y lit des zéros. Un simple `up -d` ne recrée rien (rien n'a changé dans `compose.yaml`), et `restart` remonte le chemin enregistré à la création (avant la migration : `./secrets/…`).
-- **Sauvegarde** : `config.tar.gz` contient `secrets/coffre.chiffre`, et `sauvegarder.sh` marche aussi coffre verrouillé. **Restauration** : le coffre doit être déverrouillé ; sinon `restaurer.sh` s'arrête avant de toucher aux volumes (il a déjà remis `secrets/coffre.chiffre` s'il manquait) : `coffre deverrouiller`, puis le relancer.
+- **Sauvegarde** : `config.tar.gz` contient `secrets/coffre.chiffre`, et `sauvegarder.sh` marche aussi coffre verrouillé, sauf si Grafana tourne : il refuse alors (Grafana ne pourrait pas repartir sans son secret). **Restauration** : le coffre doit être déverrouillé ; sinon `restaurer.sh` s'arrête avant de toucher aux volumes (il a déjà remis `secrets/coffre.chiffre` s'il manquait) : `coffre deverrouiller`, puis le relancer.
 - `scripts/creer-ntfy.sh` écrit encore dans `secrets/` : après lui, remettre `ntfy_env` et `ntfy_jeton_alertmanager` dans le coffre (`coffre supprimer`, puis `coffre importer`). Les anciens `verifier-v*.sh` lisent encore les originaux de `secrets/`.
 
 ### Limites
 - **Les variables de ntfy sont sur le disque.** Compose recopie le contenu de `ntfy_env` (les hachages bcrypt des comptes, et **le jeton d'Alertmanager en clair**) dans la config du conteneur, que Docker écrit dans `~/.local/share/docker/containers/<id>/config.v2.json` (600, disque `/home`), et que `docker inspect` affiche (essai V1.5). C'est aussi pourquoi ntfy redémarre seul au boot.
+- **`docker compose config` affiche ces variables**, jeton compris, dans le terminal (et son historique de défilement) : utiliser `docker compose config --no-env-resolution`.
 - **Un conteneur garde l'ancien secret jusqu'à sa recréation**, et y lit des zéros si le secret a été remplacé : toujours `scripts/demarrer.sh` après un changement.
 - **`coffre verrouiller` pendant que le homelab tourne casse le redémarrage automatique** : une app à secret qui plante ne revient plus seule (fichier absent), et celles qui relisent leur fichier y lisent des zéros. Ne verrouiller qu'après `docker compose down`.
 - **Un swap sur disque** recevrait des pages du tmpfs : ce PC n'a que zram (`coffre deverrouiller` avertit sinon).
@@ -317,7 +318,7 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Accès à distance par Tailscale seulement**, qui relaie vers `127.0.0.1`. Aucune redirection de port sur la box, et Tailscale Funnel n'est pas activé.
 - **kv-go n'a pas de mot de passe**, donc il reste sur `127.0.0.1` et n'est jamais relayé par Tailscale.
 - **Le nom de mon tailnet n'est pas dans le dépôt** : l'adresse de Grafana vient de `.env` (`GRAFANA_ROOT_URL`).
-- **Aucun secret dans le dépôt** : ils vivent dans `secrets/` et `.env`, que Git ignore. Compose les lit avec ses `secrets:`. Depuis la V1.5, ils sont chiffrés (`secrets/coffre.chiffre`) et n'existent en clair qu'en mémoire, dans `/run/user/1000/coffre/` (section 9).
+- **Aucun secret dans le dépôt** : ils vivent dans `secrets/` et `.env`, que Git ignore. Compose les lit avec ses `secrets:`. Depuis la V1.5, ils sont chiffrés (`secrets/coffre.chiffre`) et ne sont plus lus en clair que depuis la mémoire, `/run/user/1000/coffre/` (section 9). Exceptions : les originaux de `secrets/` jusqu'à la V1.0 du coffre, et les variables de ntfy que Docker recopie sur le disque (section 9, Limites).
 - **Images épinglées par version**, jamais `latest`. Les actions GitHub sont épinglées par leur SHA.
 - **Réseaux séparés** : serveur-http est seul avec Caddy sur un réseau `internal` (aucune sortie vers Internet), le monitoring (Prometheus, node-exporter, Grafana) sur un autre réseau `internal` avec Caddy, et kv-go sur un troisième, que Caddy ne voit pas.
 - **node-exporter sans privilège** : pas de `pid: host` ni de réseau de l'hôte. Il lit `/proc` et `/sys` du PC en lecture seule, et pour la taille du disque « / », seulement `/srv` (vide) : ni `/etc`, ni `/home`, ni `/run`, où vit le socket de Docker. Un montage non récursif de `/` est refusé par le noyau en rootless.
