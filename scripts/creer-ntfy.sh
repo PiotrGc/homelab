@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# DEPUIS LA V1.6, NE PLUS L'UTILISER : il écrit en clair dans secrets/. Pour renouveler les secrets de ntfy,
+# bash scripts/renouveler-ntfy.sh (tout en mémoire, puis dans le coffre).
 # V1.4 : crée les secrets de ntfy, une fois. Le mot de passe de mon compte (celui que l'app ntfy du téléphone
 # demandera), je le tape moi-même ; il n'est gardé que haché (bcrypt). Le compte « alertmanager » reçoit un
 # mot de passe et un jeton tirés au hasard : Alertmanager se sert du jeton.

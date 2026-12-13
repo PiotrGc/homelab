@@ -6,6 +6,9 @@
 # Ne relance ni n'arrête aucun service.
 set -u
 cd "$(dirname "$0")/.." || exit 1
+# V1.6 : les mots de passe sont lus dans le coffre déverrouillé (scripts/demarrer.sh), plus dans secrets/,
+# qui ne garde que le coffre chiffré.
+coffre="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/coffre"
 
 echecs=0
 
@@ -48,7 +51,7 @@ verifier "tailscale funnel status : « tailnet only », rien sur Internet" $?
 code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' "https://$hote/")
 [ "$code" = "401" ]
 verifier "https://<pc>.ts.net/ sans mot de passe : 401, certificat valide (reçu : $code)" $?
-code=$(printf 'user = "piotr:%s"\n' "$(cat secrets/serveur_http_password)" \
+code=$(printf 'user = "piotr:%s"\n' "$(cat "$coffre"/serveur_http_password)" \
   | curl -s -K - -o /dev/null --max-time 10 -w '%{http_code}' "https://$hote/")
 [ "$code" = "200" ]
 verifier "https://<pc>.ts.net/ avec le mot de passe : 200 (reçu : $code)" $?

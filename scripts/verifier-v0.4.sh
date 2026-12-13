@@ -6,6 +6,9 @@
 # Attention : il arrête puis relance serveur-http (test du 502).
 set -u
 cd "$(dirname "$0")/.." || exit 1
+# V1.6 : les mots de passe sont lus dans le coffre déverrouillé (scripts/demarrer.sh), plus dans secrets/,
+# qui ne garde que le coffre chiffré.
+coffre="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/coffre"
 
 proxy=http://127.0.0.1:8000
 echecs=0
@@ -16,10 +19,10 @@ verifier() {
   if [ "$2" = "0" ]; then echo "OK     $1"; else echo "ÉCHEC  $1"; echecs=$((echecs + 1)); fi
 }
 
-# avec_mdp ARGS… : curl avec le mot de passe de secrets/. « -K - » : curl le lit sur son entrée, il
+# avec_mdp ARGS… : curl avec le mot de passe du coffre. « -K - » : curl le lit sur son entrée, il
 # n'apparaît donc pas dans la liste des processus (ps).
 avec_mdp() {
-  printf 'user = "piotr:%s"\n' "$(cat secrets/serveur_http_password)" | curl -s -K - "$@"
+  printf 'user = "piotr:%s"\n' "$(cat "$coffre"/serveur_http_password)" | curl -s -K - "$@"
 }
 
 # attendre : jusqu'à 10 s, que Caddy relaie une réponse de serveur-http (401 sans mot de passe).
@@ -84,7 +87,7 @@ code=$(curl -s -o /dev/null -w '%{http_code}' "$proxy/")
 verifier "sans mot de passe : 401 (reçu : $code)" $?
 code=$(avec_mdp -o /dev/null -w '%{http_code}' "$proxy/")
 [ "$code" = "200" ]
-verifier "avec le mot de passe de secrets/ : 200 (reçu : $code)" $?
+verifier "avec le mot de passe du coffre : 200 (reçu : $code)" $?
 
 # 8. gzip passe le proxy : la liste du dossier (du HTML) revient compressée si on la demande.
 encodage=$(avec_mdp -o /dev/null -D - -H 'Accept-Encoding: gzip' "$proxy/" | tr -d '\r' \

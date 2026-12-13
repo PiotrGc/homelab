@@ -10,6 +10,9 @@
 #   relance pas plus de 4 fois en 5 minutes.
 set -u
 cd "$(dirname "$0")/.." || exit 1
+# V1.6 : les mots de passe sont lus dans le coffre déverrouillé (scripts/demarrer.sh), plus dans secrets/,
+# qui ne garde que le coffre chiffré.
+coffre="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/coffre"
 
 proxy=http://127.0.0.1:8000
 echecs=0
@@ -25,7 +28,7 @@ verifier() {
 # avec_mdp ARGS… : curl avec le mot de passe de serveur-http. « -K - » : curl le lit sur son entrée, il
 # n'apparaît donc pas dans la liste des processus (ps).
 avec_mdp() {
-  printf 'user = "piotr:%s"\n' "$(cat secrets/serveur_http_password)" | curl -s -K - "$@"
+  printf 'user = "piotr:%s"\n' "$(cat "$coffre"/serveur_http_password)" | curl -s -K - "$@"
 }
 
 # promql REQUÊTE : la valeur du premier résultat d'une requête Prometheus (vide si aucun). Prometheus n'a pas
@@ -70,7 +73,7 @@ attendre_url "$proxy/" 401
 verifier "Caddy relaie vers serveur-http (401 sans mot de passe)" $?
 code=$(avec_mdp -o /dev/null -w '%{http_code}' "$proxy/")
 [ "$code" = "200" ]
-verifier "serveur-http avec le mot de passe de secrets/ : 200 (reçu : $code)" $?
+verifier "serveur-http avec le mot de passe du coffre : 200 (reçu : $code)" $?
 
 encodage=$(avec_mdp -o /dev/null -D - -H 'Accept-Encoding: gzip' "$proxy/" | tr -d '\r' \
   | awk -F': ' 'tolower($1) == "content-encoding" {print $2}')
@@ -206,7 +209,7 @@ done
 verifier "Prometheus voit le compteur de Caddy à jour (attendu ≥ $apres, lu : ${vu:-rien})" $?
 
 # ---------- Grafana ----------
-mdp_grafana=$(cat secrets/grafana_admin_password)
+mdp_grafana=$(cat "$coffre"/grafana_admin_password)
 
 # tests_grafana ÉTAPE : connexion, droits, source de données, tableau de bord. Lancé deux fois : avant et après
 # avoir effacé le volume de Grafana.
@@ -218,7 +221,7 @@ tests_grafana() {
   verifier "Grafana ($1) : sans connexion, l'API refuse (reçu : $code)" $?
   code=$(grafana_connexion "$mdp_grafana")
   [ "$code" = "200" ]
-  verifier "Grafana ($1) : connexion admin avec le mot de passe de secrets/ (reçu : $code)" $?
+  verifier "Grafana ($1) : connexion admin avec le mot de passe du coffre (reçu : $code)" $?
   # Le cookie suffit, même si le navigateur envoie aussi le mot de passe de serveur-http (retiré par Caddy).
   code=$(avec_mdp -b "$cookies" -o /dev/null -w '%{http_code}' "$proxy/grafana/api/user")
   [ "$code" = "200" ]

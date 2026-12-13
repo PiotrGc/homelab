@@ -6,6 +6,9 @@
 # Pas testé ici : le redémarrage d'Arch. Relancer ce script avec « --sans-relance » juste après.
 set -u
 cd "$(dirname "$0")/.." || exit 1
+# V1.6 : les mots de passe sont lus dans le coffre déverrouillé (scripts/demarrer.sh), plus dans secrets/,
+# qui ne garde que le coffre chiffré.
+coffre="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/coffre"
 
 cle=homelab:test-v0.3 # une clé à part, effacée à la fin, pour ne pas toucher aux vraies données
 echecs=0
@@ -51,15 +54,15 @@ ports=$(ss -tlnpH | grep rootlesskit | awk '{print $4}' | sort | xargs)
 [ "$ports" = "127.0.0.1:6380 127.0.0.1:8080" ]
 verifier "ports de Docker sur 127.0.0.1 seulement (trouvés : $ports)" $?
 
-# 5. Le mot de passe de secrets/ est exigé, et il marche. « -K - » : curl lit le mot de passe sur son entrée,
+# 5. Le mot de passe du coffre est exigé, et il marche. « -K - » : curl lit le mot de passe sur son entrée,
 #    il n'apparaît donc pas dans la liste des processus (ps).
 code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)
 [ "$code" = "401" ]
 verifier "serveur-http sans mot de passe : 401 (reçu : $code)" $?
-code=$(printf 'user = "piotr:%s"\n' "$(cat secrets/serveur_http_password)" \
+code=$(printf 'user = "piotr:%s"\n' "$(cat "$coffre"/serveur_http_password)" \
   | curl -s -K - -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)
 [ "$code" = "200" ]
-verifier "serveur-http avec le mot de passe de secrets/ : 200 (reçu : $code)" $?
+verifier "serveur-http avec le mot de passe du coffre : 200 (reçu : $code)" $?
 
 # 6. Les données de kv-go survivent à la suppression des conteneurs (journal AOF dans le volume).
 if [ "${1:-}" != "--sans-relance" ]; then

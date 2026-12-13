@@ -11,6 +11,9 @@
 # - il écrit puis supprime une clé « homelab:verifier-v1.1 » dans kv-go.
 set -u
 cd "$(dirname "$0")/.." || exit 1
+# V1.6 : les mots de passe sont lus dans le coffre déverrouillé (scripts/demarrer.sh), plus dans secrets/,
+# qui ne garde que le coffre chiffré.
+coffre="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/coffre"
 
 proxy=http://127.0.0.1:8000
 echecs=0
@@ -25,7 +28,7 @@ verifier() {
 
 # avec_mdp ARGS… : curl avec le mot de passe de serveur-http, lu sur l'entrée de curl (invisible dans ps).
 avec_mdp() {
-  printf 'user = "piotr:%s"\n' "$(cat secrets/serveur_http_password)" | curl -s -K - "$@"
+  printf 'user = "piotr:%s"\n' "$(cat "$coffre"/serveur_http_password)" | curl -s -K - "$@"
 }
 
 # promql REQUÊTE : la valeur du premier résultat d'une requête Prometheus (vide si aucun), par le wget de
@@ -183,7 +186,7 @@ for paire in "kv-go=homelab_default homelab_metrics-kv" "caddy=homelab_back home
 done
 
 # ---------- Grafana : le tableau de bord « Apps » ----------
-mdp_grafana=$(cat secrets/grafana_admin_password)
+mdp_grafana=$(cat "$coffre"/grafana_admin_password)
 grafana_connexion() {
   printf '{"user":"admin","password":"%s"}' "$1" | curl -s -c "$cookies" -o /dev/null -w '%{http_code}' \
     -H 'Content-Type: application/json' -d @- "$proxy/grafana/login"

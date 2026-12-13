@@ -16,6 +16,9 @@
 # - il ne restaure rien dans le homelab : la sauvegarde est remise dans un volume jetable, effacé ensuite.
 set -u
 cd "$(dirname "$0")/.." || exit 1
+# V1.6 : les mots de passe sont lus dans le coffre déverrouillé (scripts/demarrer.sh), plus dans secrets/,
+# qui ne garde que le coffre chiffré.
+coffre="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/coffre"
 
 site=http://localhost:8001 # localhost : curl n'envoie le cookie de session (Secure) en HTTP qu'à localhost
 echecs=0
@@ -49,7 +52,7 @@ requete() {
 }
 # connecter URL_DE_BASE : la connexion, le mot de passe passé à curl par son entrée (invisible dans ps).
 connecter() {
-  printf 'mot_de_passe=%s' "$(cat secrets/candidatures_password)" | requete "$1" --data-binary @- "$1/connexion"
+  printf 'mot_de_passe=%s' "$(cat "$coffre"/candidatures_password)" | requete "$1" --data-binary @- "$1/connexion"
 }
 
 # depuis SERVICE COMMANDE : COMMANDE dans un conteneur jetable qui partage le réseau de SERVICE (voir
@@ -92,7 +95,7 @@ curl -s -D "$tmp/entetes" -o /dev/null --max-time 5 "$site/connexion"
 grep -qi "^content-security-policy: default-src 'none'" "$tmp/entetes"
 verifier "127.0.0.1:8001 : la page de connexion de l'app, avec sa CSP" $?
 [ "$(connecter "$site")" = "303" ]
-verifier "connexion avec le mot de passe de secrets/candidatures_password" $?
+verifier "connexion avec le mot de passe du coffre (candidatures_password)" $?
 code=$(requete "$site" --data-urlencode "entreprise=Témoin V1.2" -d poste=Vérification -d type=stage -d etat=a_envoyer "$site/candidatures")
 id=$(requete "$site" "$site/candidatures" >/dev/null; grep -o 'href="/candidatures/[0-9]*"[^>]*>Témoin V1.2<' "$tmp/corps" | grep -o '[0-9]\+' | head -1)
 [ "$code" = "303" ] && [ -n "$id" ]
@@ -122,7 +125,7 @@ grep -qi "^content-security-policy: default-src 'none'" "$tmp/entetes" && grep -
 verifier "https://<pc>.ts.net:8443/ : l'app, en HTTPS avec un certificat valide" $?
 tsite="https://$hote:8443"
 [ "$(connecter "$tsite")" = "303" ] && grep -qi 'set-cookie: __Host-session' <(curl -s -D - -o /dev/null --max-time 10 -H "Origin: $tsite" \
-  --data-urlencode "mot_de_passe=$(cat secrets/candidatures_password)" "$tsite/connexion")
+  --data-urlencode "mot_de_passe=$(cat "$coffre"/candidatures_password)" "$tsite/connexion")
 verifier "par Tailscale : connexion, cookie __Host-session posé" $?
 # L'origine de Grafana (443) ne mène jamais à l'app : /connexion, /export.json y sont des pages de serveur-http.
 for chemin in /connexion /export.json /candidatures; do
@@ -194,7 +197,7 @@ docker run --rm --network none --read-only --cap-drop ALL --cap-add CHOWN --cap-
   sh -c 'find /volume -mindepth 1 -delete && tar -xzf /sauvegarde/candidatures-data.tar.gz -C /volume && mv /volume/sauvegarde.db /volume/candidatures.db'
 # Une app jetable sur ce volume, sur son propre port de test : mêmes candidatures ? même PDF ?
 docker run -d --name "$essai" -p 127.0.0.1:18001:8080 --read-only --cap-drop ALL --security-opt no-new-privileges \
-  -v "$volume_essai:/data" -v "$PWD/secrets/candidatures_password:/run/secrets/mot_de_passe:ro" "$image_cand" >/dev/null
+  -v "$volume_essai:/data" -v "$coffre/candidatures_password:/run/secrets/mot_de_passe:ro" "$image_cand" >/dev/null
 essai_site=http://localhost:18001
 for _ in $(seq 50); do curl -s -o /dev/null --max-time 1 "$essai_site/connexion" && break; sleep 0.1; done
 connecter "$essai_site" >/dev/null

@@ -11,6 +11,9 @@
 # et « front », ne peuvent pas être internes) ; ce test ne les vise pas.
 set -u
 cd "$(dirname "$0")/.." || exit 1
+# V1.6 : les mots de passe sont lus dans le coffre déverrouillé (scripts/demarrer.sh), plus dans secrets/,
+# qui ne garde que le coffre chiffré.
+coffre="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/coffre"
 echecs=0
 
 # verifier NOM CODE : affiche le résultat d'un test (CODE = le $? du test, 0 = réussi) et compte les échecs.
@@ -63,8 +66,8 @@ verifier "l'app a démarré avec son adresse Gmail et son secret" $?
 adresse=$(sed -n 's/^GMAIL_ADRESSE=//p' .env)
 git check-ignore -q secrets/gmail_mot_de_passe && git check-ignore -q .env && [ -n "$adresse" ] && ! git grep -q -F "$adresse" -- . 2>/dev/null
 verifier "l'adresse Gmail et son mot de passe ne sont dans aucun fichier suivi par Git" $?
-[ "$(stat -c '%a' secrets/gmail_mot_de_passe 2>/dev/null)" = "644" ] && [ "$(stat -c '%a' secrets)" = "700" ]
-verifier "secret lisible par nobody (644), dans secrets/ fermé aux autres comptes (700)" $?
+[ "$(stat -c '%a' "$coffre"/gmail_mot_de_passe 2>/dev/null)" = "644" ] && [ "$(stat -c '%a' "$coffre")" = "700" ]
+verifier "secret lisible par nobody (644), dans le coffre déverrouillé, fermé aux autres comptes (700)" $?
 
 echo
 echo "$echecs échec(s)."

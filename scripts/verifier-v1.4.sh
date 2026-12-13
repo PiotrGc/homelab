@@ -9,6 +9,9 @@
 # Puis verifier-v1.3.sh, v1.2, v1.1, v0.6 et v0.5, qui doivent passer toujours.
 set -u
 cd "$(dirname "$0")/.." || exit 1
+# V1.6 : les mots de passe sont lus dans le coffre déverrouillé (scripts/demarrer.sh), plus dans secrets/,
+# qui ne garde que le coffre chiffré.
+coffre="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/coffre"
 echecs=0
 
 verifier() {
@@ -78,7 +81,7 @@ code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$base/v1/health")
 verifier "ntfy répond par Tailscale ($base, code $code)" $?
 
 # ---------- Une alerte d'essai, de bout en bout ----------
-jeton=$(cat secrets/ntfy_jeton_alertmanager 2>/dev/null)
+jeton=$(cat "$coffre"/ntfy_jeton_alertmanager 2>/dev/null)
 fin=$(date -u -d '+2 minutes' +%Y-%m-%dT%H:%M:%SZ)
 docker compose exec -T prometheus wget -qO- --header 'Content-Type: application/json' \
   --post-data "[{\"labels\":{\"alertname\":\"EssaiHomelab\"},\"annotations\":{\"titre\":\"Essai du homelab\",\"description\":\"Alerte d'essai de verifier-v1.4.sh : tout marche.\"},\"endsAt\":\"$fin\"}]" \
