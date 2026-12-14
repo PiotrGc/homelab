@@ -1,5 +1,30 @@
 # homelab
 
+Mon homelab sous Arch Linux : Docker rootless, Caddy, Prometheus et Grafana, des alertes ntfy sur mon téléphone, et un accès par Tailscale sans aucun port ouvert sur la box. Les sauvegardes sont testées par une reconstruction complète depuis zéro.
+
+```mermaid
+flowchart LR
+    phone["Téléphone (4G/5G)"] -- "Tailscale (WireGuard)" --> caddy["Caddy<br/>seule porte d'entrée"]
+    caddy --> apps["serveur-http<br/>Candidatures"]
+    caddy --> grafana["Grafana"]
+    caddy --> ntfy["ntfy"]
+    grafana --> prom["Prometheus"]
+    prom --> apps
+    prom --> kv["kv-go"]
+    prom --> am["Alertmanager"]
+    am --> ntfy
+    coffre["coffre<br/>secrets en mémoire"] -.-> apps
+    coffre -.-> grafana
+```
+
+Le schéma complet, avec les réseaux Docker et les ports, est dans la section « Architecture ».
+
+## Ce que j'ai appris
+- Faire tourner Docker sans root, séparer les services sur des réseaux internes, et épingler chaque image par version ou par digest.
+- Joindre mes services depuis le téléphone avec un reverse proxy et un VPN, sans exposer quoi que ce soit sur Internet.
+- Superviser : Prometheus, Grafana, puis Alertmanager et ntfy pour être prévenu. Aucune donnée des clients n'entre dans les étiquettes des métriques, sinon un client pourrait faire tomber Prometheus.
+- Une sauvegarde ne vaut que si on a testé la restauration. La reconstruction depuis zéro a trouvé un vrai bug : node-exporter prenait parfois l'adresse fixe de Caddy. Je l'ai corrigé avec `ip_range`.
+
 Mon PC sous Arch transformé en petit cloud : des conteneurs Docker rootless derrière Caddy, surveillés par Prometheus et Grafana, joignables depuis mon téléphone par Tailscale sans ouvrir de port, avec des alertes ntfy et des secrets qui ne touchent jamais le disque.
 
 ```mermaid
