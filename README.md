@@ -1,5 +1,34 @@
 # homelab
 
+Mon PC sous Arch transformé en petit cloud : des conteneurs Docker rootless derrière Caddy, surveillés par Prometheus et Grafana, joignables depuis mon téléphone par Tailscale sans ouvrir de port, avec des alertes ntfy et des secrets qui ne touchent jamais le disque.
+
+```mermaid
+flowchart LR
+  Tel["Téléphone"] -->|Tailscale, HTTPS| C["Caddy<br/>seule porte d'entrée"]
+  C --> SH["serveur-http"]
+  C --> CA["Candidatures"]
+  C --> G["Grafana"]
+  C --> N["ntfy"]
+  P["Prometheus"] -->|/metrics| SH
+  P -->|/metrics| KV["kv-go"]
+  P -->|/metrics| CA
+  P -->|/metrics| NE["node-exporter"]
+  G --> P
+  P --> AM["Alertmanager"] --> N
+  N -.->|notification| Tel
+  K["coffre<br/>secrets en tmpfs"] -.->|montés en fichier| SH
+  K -.-> CA
+  K -.-> G
+```
+
+**Ce que j'ai appris**
+- Docker en mode rootless et des images durcies (non root, lecture seule, aucune capacité Linux).
+- Isoler les services sur des réseaux Docker séparés, avec un reverse proxy comme seule entrée.
+- Un monitoring écrit en fichiers, et des alertes qui arrivent sur mon téléphone.
+- Une sauvegarde ne compte que si on a testé la reconstruction complète depuis zéro.
+
+---
+
 Mon homelab Docker, sur mon PC sous Arch Linux. Il héberge mes projets d'infrastructure codés from scratch, [serveur-http](https://github.com/PiotrGc/serveur-http) (un serveur HTTP/1.1 en Go sans `net/http`) et [kv-go](https://github.com/PiotrGc/kv-go) (un serveur clé-valeur compatible avec le protocole Redis). Il les surveille, et je peux les joindre depuis mon téléphone sans ouvrir aucun port sur ma box.
 
 Ce dépôt ne contient que la configuration : `compose.yaml`, `Caddyfile`, la config de Prometheus et de Grafana. Le code et le `Dockerfile` de chaque app vivent dans leur propre dépôt.
