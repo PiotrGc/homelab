@@ -25,35 +25,6 @@ Le schéma complet, avec les réseaux Docker et les ports, est dans la section �
 - Superviser : Prometheus, Grafana, puis Alertmanager et ntfy pour être prévenu. Aucune donnée des clients n'entre dans les étiquettes des métriques, sinon un client pourrait faire tomber Prometheus.
 - Une sauvegarde ne vaut que si on a testé la restauration. La reconstruction depuis zéro a trouvé un vrai bug : node-exporter prenait parfois l'adresse fixe de Caddy. Je l'ai corrigé avec `ip_range`.
 
-Mon PC sous Arch transformé en petit cloud : des conteneurs Docker rootless derrière Caddy, surveillés par Prometheus et Grafana, joignables depuis mon téléphone par Tailscale sans ouvrir de port, avec des alertes ntfy et des secrets qui ne touchent jamais le disque.
-
-```mermaid
-flowchart LR
-  Tel["Téléphone"] -->|Tailscale, HTTPS| C["Caddy<br/>seule porte d'entrée"]
-  C --> SH["serveur-http"]
-  C --> CA["Candidatures"]
-  C --> G["Grafana"]
-  C --> N["ntfy"]
-  P["Prometheus"] -->|/metrics| SH
-  P -->|/metrics| KV["kv-go"]
-  P -->|/metrics| CA
-  P -->|/metrics| NE["node-exporter"]
-  G --> P
-  P --> AM["Alertmanager"] --> N
-  N -.->|notification| Tel
-  K["coffre<br/>secrets en tmpfs"] -.->|montés en fichier| SH
-  K -.-> CA
-  K -.-> G
-```
-
-**Ce que j'ai appris**
-- Docker en mode rootless et des images durcies (non root, lecture seule, aucune capacité Linux).
-- Isoler les services sur des réseaux Docker séparés, avec un reverse proxy comme seule entrée.
-- Un monitoring écrit en fichiers, et des alertes qui arrivent sur mon téléphone.
-- Une sauvegarde ne compte que si on a testé la reconstruction complète depuis zéro.
-
----
-
 Mon homelab Docker, sur mon PC sous Arch Linux. Il héberge mes projets d'infrastructure codés from scratch, [serveur-http](https://github.com/PiotrGc/serveur-http) (un serveur HTTP/1.1 en Go sans `net/http`) et [kv-go](https://github.com/PiotrGc/kv-go) (un serveur clé-valeur compatible avec le protocole Redis). Il les surveille, et je peux les joindre depuis mon téléphone sans ouvrir aucun port sur ma box.
 
 Ce dépôt ne contient que la configuration : `compose.yaml`, `Caddyfile`, la config de Prometheus et de Grafana. Le code et le `Dockerfile` de chaque app vivent dans leur propre dépôt.
@@ -73,9 +44,10 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.0** : sauvegardes testées, et une reconstruction complète depuis zéro avec ce README
 - [x] **V1.1** : les métriques de serveur-http et de kv-go dans Prometheus, et le tableau de bord « Apps » (validée le 05/12/2026, redémarrage compris)
 - [x] **V1.2** : l'app [Candidatures](https://github.com/PiotrGc/candidatures), sur son propre site (Tailscale, port 8443), avec ses métriques et sa sauvegarde (validée le 09/12/2026 : téléphone en 5G, redémarrage compris)
-- [ ] **V1.3** : l'app Candidatures (v1.1) cherche des entreprises et range des brouillons Gmail, par une sortie Internet à elle seule (section 7)
-- [ ] **V1.4** : les alertes sur mon téléphone : un service tombé, un disque presque plein, une candidature à relancer (Alertmanager et ntfy, section 8)
-- [ ] **V1.5** : les secrets lus dans un coffre chiffré, déposés en mémoire au démarrage (`scripts/demarrer.sh`, section 9)
+- [x] **V1.3** : l'app Candidatures (v1.1) cherche des entreprises et range des brouillons Gmail, par une sortie Internet à elle seule (section 7)
+- [x] **V1.4** : les alertes sur mon téléphone : un service tombé, un disque presque plein, une candidature à relancer (Alertmanager et ntfy, section 8 ; déployée le 12/12/2026)
+- [x] **V1.5** : les secrets lus dans un coffre chiffré, déposés en mémoire au démarrage (`scripts/demarrer.sh`, section 9 ; validée le 13/12/2026, redémarrage du PC compris)
+- [x] **V1.6** : les vérificateurs lisent les mots de passe dans le coffre, et `scripts/renouveler-ntfy.sh` change le compte et le jeton de ntfy (13/12/2026)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -186,7 +158,7 @@ bash scripts/restaurer.sh backups/<date>       # VIDE les trois volumes, les rem
 
 - La copie passe par un conteneur Alpine jetable, sans réseau et avec le seul droit utile (`DAC_READ_SEARCH` pour lire, `CHOWN`, `DAC_OVERRIDE` et `FOWNER` pour restaurer), car les fichiers des volumes appartiennent à `nobody`.
 - La restauration vérifie d'abord les empreintes : une archive abîmée est refusée avant de toucher à quoi que ce soit. Elle ne remplace jamais un `.env` ou un secret déjà présent.
-- **Depuis la V1.5**, la sauvegarde contient le coffre chiffré (`secrets/coffre.chiffre`), **et encore les originaux en clair de `secrets/` jusqu'à la V1.0 du coffre**, et la restauration demande le coffre déverrouillé (section 9).
+- **Depuis la V1.5**, la sauvegarde contient le coffre chiffré (`secrets/coffre.chiffre`), sans aucun secret en clair depuis le 13/12/2026, et la restauration demande le coffre déverrouillé (section 9).
 - **Une sauvegarde contient les mots de passe.** `backups/` est ignoré par Git et fermé aux autres comptes (700). Elle reste sur ce PC : pour survivre à une panne du disque, la copier ailleurs (clé USB, autre disque).
 
 ## 5. Reconstruire depuis zéro
@@ -317,7 +289,7 @@ bash scripts/demarrer.sh             # bascule les conteneurs sur le coffre
 bash scripts/sauvegarder.sh          # une sauvegarde qui contient le coffre
 bash scripts/verifier-v1.5.sh --deploye
 ```
-`migrer-vers-coffre.sh` copie les fichiers dans un dossier temporaire en mémoire (700), les importe, puis les écrase et les supprime, même en cas d'erreur. **Il ne supprime pas les originaux de `secrets/`** : ce sera la V1.0 du coffre, avec le changement de ces mots de passe (ils ont été en clair sur le disque et dans les sauvegardes).
+`migrer-vers-coffre.sh` copie les fichiers dans un dossier temporaire en mémoire (700), les importe, puis les écrase et les supprime, même en cas d'erreur. **Il ne supprime pas les originaux de `secrets/`.** Je les ai supprimés à la main le 13/12/2026, avec les anciennes sauvegardes, après avoir changé tous ces mots de passe (ils avaient été en clair sur le disque).
 
 ### Ce qui change
 - **`docker compose up -d` seul, coffre verrouillé, est refusé pour tout le projet** (« env file …/coffre/ntfy_env not found ») : passer par `scripts/demarrer.sh`. `docker compose ps`, `logs`, `exec`, `stop` et `start` marchent toujours.
@@ -373,7 +345,7 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Accès à distance par Tailscale seulement**, qui relaie vers `127.0.0.1`. Aucune redirection de port sur la box, et Tailscale Funnel n'est pas activé.
 - **kv-go n'a pas de mot de passe**, donc il reste sur `127.0.0.1` et n'est jamais relayé par Tailscale.
 - **Le nom de mon tailnet n'est pas dans le dépôt** : l'adresse de Grafana vient de `.env` (`GRAFANA_ROOT_URL`).
-- **Aucun secret dans le dépôt** : ils vivent dans `secrets/` et `.env`, que Git ignore. Compose les lit avec ses `secrets:`. Depuis la V1.5, ils sont chiffrés (`secrets/coffre.chiffre`) et ne sont plus lus en clair que depuis la mémoire, `/run/user/1000/coffre/` (section 9). Exceptions : les originaux de `secrets/` jusqu'à la V1.0 du coffre, et les variables de ntfy que Docker recopie sur le disque (section 9, Limites).
+- **Aucun secret dans le dépôt** : ils vivent dans `secrets/` et `.env`, que Git ignore. Compose les lit avec ses `secrets:`. Depuis la V1.5, ils sont chiffrés (`secrets/coffre.chiffre`) et ne sont plus lus en clair que depuis la mémoire, `/run/user/1000/coffre/` (section 9). Exception : les variables de ntfy que Docker recopie sur le disque (section 9, Limites).
 - **Images épinglées par version**, jamais `latest`. Les actions GitHub sont épinglées par leur SHA.
 - **Réseaux séparés** : serveur-http est seul avec Caddy sur un réseau `internal` (aucune sortie vers Internet), le monitoring (Prometheus, node-exporter, Grafana) sur un autre réseau `internal` avec Caddy, et kv-go sur un troisième, que Caddy ne voit pas.
 - **node-exporter sans privilège** : pas de `pid: host` ni de réseau de l'hôte. Il lit `/proc` et `/sys` du PC en lecture seule, et pour la taille du disque « / », seulement `/srv` (vide) : ni `/etc`, ni `/home`, ni `/run`, où vit le socket de Docker. Un montage non récursif de `/` est refusé par le noyau en rootless.
