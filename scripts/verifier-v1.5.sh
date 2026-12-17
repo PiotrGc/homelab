@@ -29,7 +29,8 @@ for s in c.get("secrets", {}).values(): print(s["file"])
 for svc in c["services"].values():
     for e in svc.get("env_file", []): print(e["path"])'
 }
-attendus="candidatures_password gmail_mot_de_passe grafana_admin_password ntfy_env ntfy_jeton_alertmanager serveur_http_password"
+# Depuis la V1.8 : lba_cle (La bonne alternance).
+attendus="candidatures_password gmail_mot_de_passe grafana_admin_password lba_cle ntfy_env ntfy_jeton_alertmanager serveur_http_password"
 
 # ================= Sans déploiement : le dépôt seul =================
 echo "--- Sans déploiement"

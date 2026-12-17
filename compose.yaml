@@ -119,7 +119,7 @@ services:
   # celle de serveur-http et de Grafana.
   candidatures:
     <<: *durci
-    image: ghcr.io/piotrgc/candidatures:v1.2.0@sha256:3be351ea8c0f126c147f7ce07237fb2ef0ff8a2d53daa11fedce1c727f6ae859
+    image: ghcr.io/piotrgc/candidatures:v1.4.0@sha256:250f3e8513858ca8e1902a50ae7a8bfbc2982107799eee1bca5cc92f743cf2c6
     # Les options par défaut de l'image, avec des adresses fixes : le site n'écoute que sur web-candidatures
     # (Caddy), les métriques que sur metrics-candidatures (Prometheus), comme kv-go.
     command: ["-db", "/data/candidatures.db", "-fichiers", "/data/fichiers",
@@ -128,14 +128,16 @@ services:
       # V1.3 : l'adresse Gmail dédiée aux brouillons (dans .env : elle n'a rien à faire dans un dépôt public),
       # et son mot de passe d'application, un secret que j'écris moi-même.
       "-gmail-adresse", "${GMAIL_ADRESSE:?à définir dans .env, voir .env.example}",
-      "-gmail-mot-de-passe", "/run/secrets/gmail_mot_de_passe"]
+      "-gmail-mot-de-passe", "/run/secrets/gmail_mot_de_passe",
+      # V1.8 : la clé d'API de La bonne alternance (une seconde source de la recherche), dans le coffre.
+      "-lba-cle", "/run/secrets/lba_cle"]
     environment:
       # Plafond souple de Go : une pièce jointe de 10 Mo est lue en mémoire. Sous la limite du conteneur.
       GOMEMLIMIT: 96MiB
     volumes:
       # La base SQLite et les pièces jointes. Un volume nommé : il survit à « docker compose down ».
       - "candidatures-data:/data"
-    secrets: [candidatures_password, gmail_mot_de_passe]
+    secrets: [candidatures_password, gmail_mot_de_passe, lba_cle]
     networks:
       web-candidatures:
         ipv4_address: 10.213.40.2
@@ -431,3 +433,7 @@ secrets:
     # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus lu en clair depuis le disque. Absent, le
     # service ne démarre pas (« bind source path does not exist ») : il attend scripts/demarrer.sh (D17).
     file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/gmail_mot_de_passe"
+  lba_cle:
+    # V1.8 : la clé d'API de La bonne alternance (compte sur api.apprentissage.beta.gouv.fr, clé « production »),
+    # ajoutée par « coffre ajouter lba_cle » et déposée en mémoire par « coffre deverrouiller ».
+    file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/lba_cle"

@@ -49,6 +49,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.5** : les secrets lus dans un coffre chiffré, déposés en mémoire au démarrage (`scripts/demarrer.sh`, section 9 ; validée le 13/12/2026, redémarrage du PC compris)
 - [x] **V1.6** : les vérificateurs lisent les mots de passe dans le coffre, et `scripts/renouveler-ntfy.sh` change le compte et le jeton de ntfy (13/12/2026)
 - [x] **V1.7** : devant Grafana, Caddy ne retire plus que le mot de passe du navigateur (« Basic ») : un jeton « Bearer » passe, pour [vigie](https://github.com/PiotrGc/vigie), le tableau de bord du terminal (17/12/2026)
+- [ ] **V1.8** : l'app Candidatures v1.4.0 (recherche rapide, 450 brouillons par jour, menu des Réglages, La bonne alternance), sa clé d'API dans le coffre (`coffre ajouter lba_cle`)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
