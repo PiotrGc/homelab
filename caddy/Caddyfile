@@ -56,7 +56,10 @@
 		# Une fois connecté à serveur-http, le navigateur renvoie son mot de passe (en-tête Authorization)
 		# à toutes les pages du site. Grafana le prendrait pour une connexion ratée et répondrait 401 : on
 		# retire l'en-tête. Grafana a sa propre connexion, par cookie.
-		request_header -Authorization
+		# V1.7 : on ne retire que le mot de passe du navigateur (« Basic … »). Un jeton « Bearer … » passe :
+		# c'est ainsi que vigie (le tableau de bord du terminal) lit Prometheus, avec un compte Viewer de Grafana.
+		@mot_de_passe_navigateur header Authorization "Basic *"
+		request_header @mot_de_passe_navigateur -Authorization
 		reverse_proxy grafana:3000 {
 			transport http {
 				dial_timeout 2s
