@@ -25,14 +25,14 @@ Le schéma complet, avec les réseaux Docker et les ports, est dans la section �
 - Superviser : Prometheus, Grafana, puis Alertmanager et ntfy pour être prévenu. Aucune donnée des clients n'entre dans les étiquettes des métriques, sinon un client pourrait faire tomber Prometheus.
 - Une sauvegarde ne vaut que si on a testé la restauration. La reconstruction depuis zéro a trouvé un vrai bug : node-exporter prenait parfois l'adresse fixe de Caddy. Je l'ai corrigé avec `ip_range`.
 
-Mon homelab Docker, sur mon PC sous Arch Linux. Il héberge mes projets d'infrastructure codés from scratch, [serveur-http](https://github.com/PiotrGc/serveur-http) (un serveur HTTP/1.1 en Go sans `net/http`) et [kv-go](https://github.com/PiotrGc/kv-go) (un serveur clé-valeur compatible avec le protocole Redis). Il les surveille, et je peux les joindre depuis mon téléphone sans ouvrir aucun port sur ma box.
+Mon homelab Docker, sur mon PC sous Arch Linux. Il héberge mes projets d'infrastructure codés from scratch, [serveur-http](https://github.com/PiotrGc/serveur-http) (un serveur HTTP/1.1 en Go sans `net/http`) et [kv-go](https://github.com/PiotrGc/kv-go) (un serveur clé-valeur compatible avec le protocole Redis), et mon app [Candidatures](https://github.com/PiotrGc/candidatures). Il les surveille, et je peux les joindre depuis mon téléphone sans ouvrir aucun port sur ma box.
 
 Ce dépôt ne contient que la configuration : `compose.yaml`, `Caddyfile`, la config de Prometheus et de Grafana. Le code et le `Dockerfile` de chaque app vivent dans leur propre dépôt.
 
 Projet d'apprentissage, pour maîtriser les outils du cloud : conteneurs, réseau, reverse proxy, CI/CD, monitoring, VPN.
 
 ## État
-Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une reconstruction complète depuis une sauvegarde a été testée (section 5). La V1.1 (les métriques des apps) a été ajoutée et validée le 05/12/2026.
+Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une reconstruction complète depuis une sauvegarde a été testée (section 5). La V1.1 (les métriques des apps) a été ajoutée et validée le 05/12/2026. Depuis, il a reçu l'app Candidatures, les alertes sur le téléphone, le coffre de secrets et l'accès pour vigie (V1.2 à V1.7, jusqu'au 17/12/2026).
 
 - [x] **V0.0** : Docker en mode rootless sur Arch
 - [x] **V0.1** : serveur-http dans une image `scratch` durcie (non root, système de fichiers en lecture seule, aucune capacité Linux)
