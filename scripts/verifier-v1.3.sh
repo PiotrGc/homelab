@@ -58,9 +58,9 @@ verifier "l'app ne joint ni kv-go, ni les métriques de serveur-http, ni Prometh
 
 image=$(docker inspect --format '{{.Config.Image}}' "$conteneur" 2>/dev/null)
 # Depuis la V1.4 : la v1.2.0 (le nombre de candidatures à relancer dans ses métriques).
-# Depuis la V1.8 : la v1.4.0 (La bonne alternance).
-[[ $image == ghcr.io/piotrgc/candidatures:v1.4.0@sha256:* ]]
-verifier "candidatures tourne en v1.4.0, épinglée par digest (trouvé : ${image:-pas lancé})" $?
+# Depuis la V1.9 : la v1.6.0 (les deux sources de recherche en une).
+[[ $image == ghcr.io/piotrgc/candidatures:v1.6.0@sha256:* ]]
+verifier "candidatures tourne en v1.6.0, épinglée par digest (trouvé : ${image:-pas lancé})" $?
 docker compose logs candidatures 2>/dev/null | grep -q "prêt sur"
 verifier "l'app a démarré avec son adresse Gmail et son secret" $?
 

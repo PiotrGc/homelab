@@ -50,6 +50,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.6** : les vérificateurs lisent les mots de passe dans le coffre, et `scripts/renouveler-ntfy.sh` change le compte et le jeton de ntfy (13/12/2026)
 - [x] **V1.7** : devant Grafana, Caddy ne retire plus que le mot de passe du navigateur (« Basic ») : un jeton « Bearer » passe, pour [vigie](https://github.com/PiotrGc/vigie), le tableau de bord du terminal (17/12/2026)
 - [x] **V1.8** : l'app Candidatures v1.4.0 (recherche rapide, 450 brouillons par jour, menu des Réglages, La bonne alternance), sa clé d'API dans le coffre (`coffre ajouter lba_cle`) (18/12/2026)
+- [ ] **V1.9** : l'app Candidatures v1.6.0, une seule recherche dans ses deux sources (La bonne alternance, puis l'annuaire)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -365,6 +366,7 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Prometheus joint encore le port principal de serveur-http** (8080, sur `metrics-http`) : serveur-http n'a pas d'option pour choisir son adresse d'écoute. Ce port demande le mot de passe.
 - **La sortie Internet de l'app Candidatures joint aussi le réseau local** (la box, le PC par le Wi-Fi ou par Tailscale). Seule la règle de l'app l'en empêche : toute adresse privée est refusée au moment de chaque connexion. Un pare-feu réseau demanderait un service root : sans root, le noyau interdit d'entrer dans l'espace réseau de Docker rootless.
 - **Sur l'iPhone, les alertes n'apparaissent qu'en ouvrant l'app ntfy** (constaté le 12/12/2026, app 1.7.0). Le serveur envoie bien le réveil à ntfy.sh, qui l'accepte, avec la bonne empreinte du sujet. Mais l'app ne réagit pas au réveil d'un sujet protégé par un mot de passe. Ses notes de version annoncent une correction dans la 1.8.0, pas encore sortie. Choix du 12/12/2026 : garder la protection et attendre cette version, plutôt que rendre le sujet lisible sans mot de passe.
+- **Après un ajout au coffre, Alertmanager peut garder un jeton mal lu** (vu le 18/12/2026, après `coffre ajouter lba_cle` puis `demarrer.sh`) : chaque alerte échoue avec « invalid header field value for "Authorization" » dans ses journaux, et `verifier-v1.4.sh` le montre (l'alerte d'essai n'arrive pas). Le jeton du coffre était bon. Remède : `docker compose up -d --force-recreate alertmanager`.
 - **Si Alertmanager ou ntfy tombent, aucune alerte ne part**, celle-là comprise : personne ne surveille le surveillant. Grafana et `verifier-v1.4.sh` le montrent.
 - **Les heures de l'alerte de relance** sont en UTC (9 h-21 h à Paris en hiver, 10 h-22 h en été) : Prometheus n'a pas de fuseau horaire.
 - **Les messages de ntfy vivent en mémoire** (12 h) : un redémarrage les efface. Les notifications déjà reçues restent sur le téléphone.
