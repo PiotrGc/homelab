@@ -39,7 +39,7 @@ docker compose config --quiet || {
 
 # V1.5 (relecture) : « config » ne vérifie que l'env_file de ntfy ; les 5 secrets « file: » ne sont vus
 # qu'au démarrage. On les vérifie tous AVANT de vider les volumes.
-for n in candidatures_password gmail_mot_de_passe grafana_admin_password ntfy_env ntfy_jeton_alertmanager serveur_http_password; do
+for n in candidatures_password gmail_mot_de_passe grafana_admin_password lba_cle ntfy_env ntfy_jeton_alertmanager serveur_http_password; do
   [ -f "${XDG_RUNTIME_DIR:-/absent}/coffre/$n" ] || {
     echo "Secret $n absent du coffre déverrouillé : volumes non touchés. Coffre attendu : $PWD/secrets/coffre.chiffre" >&2
     exit 1
