@@ -3,8 +3,9 @@
 # /grafana/ avec son tableau de bord. Reprend aussi tous les tests de la V0.4 (Caddy, réseaux, durcissement).
 # À lancer sous Arch, sans sudo, après « docker compose up -d » : bash scripts/verifier-v0.5.sh
 # Attention :
-# - il arrête puis relance serveur-http (test du 502), et EFFACE puis recrée le volume de Grafana (test du
-#   provisioning) : les sessions et les réglages faits à la main dans Grafana sont perdus, pas les mesures ;
+# - il arrête puis relance serveur-http (test du 502) ; avec --effacer-grafana seulement, il EFFACE puis
+#   recrée le volume de Grafana (test du provisioning) : le jeton de vigie, les sessions et
+#   les réglages faits à la main sont perdus, pas les mesures ;
 # - ferme les onglets du homelab pendant le test : le compteur de Caddy doit augmenter d'exactement 100 ;
 # - Grafana verrouille « admin » après 5 mauvais mots de passe en 5 min, et ce script en essaie un : ne le
 #   relance pas plus de 4 fois en 5 minutes.
@@ -244,11 +245,17 @@ verifier "Grafana : admin/admin refusé (reçu : $code)" $?
 tests_grafana "volume d'origine"
 
 # Le volume de Grafana effacé puis recréé : source de données et tableau de bord reviennent des fichiers.
-docker compose rm -sf grafana >/dev/null 2>&1
-docker volume rm homelab_grafana-data >/dev/null 2>&1
-verifier "volume homelab_grafana-data effacé" $?
-docker compose up -d grafana >/dev/null 2>&1
-tests_grafana "volume recréé"
+# V1.11 : seulement avec --effacer-grafana. Effacer le volume perd le compte de service « vigie » et son jeton
+# (vigie tombe en 401, 18/12/2026), les sessions et les réglages faits à la main.
+if [ "${1:-}" = "--effacer-grafana" ]; then
+  docker compose rm -sf grafana >/dev/null 2>&1
+  docker volume rm homelab_grafana-data >/dev/null 2>&1
+  verifier "volume homelab_grafana-data effacé" $?
+  docker compose up -d grafana >/dev/null 2>&1
+  tests_grafana "volume recréé"
+else
+  echo "SAUTÉ  effacement du volume de Grafana : relancer avec --effacer-grafana pour le tester (perd le jeton de vigie)"
+fi
 
 # ---------- Secrets ----------
 git check-ignore -q .env && git check-ignore -q secrets/serveur_http_password \

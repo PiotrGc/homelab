@@ -6,7 +6,8 @@
 # À lancer sous Arch, sans sudo, après « docker compose up -d » : bash scripts/verifier-v1.1.sh
 # Puis verifier-v0.5.sh et verifier-v0.6.sh, qui doivent passer toujours.
 # Attention :
-# - il EFFACE puis recrée le volume de Grafana (test du provisioning), comme verifier-v0.5.sh ;
+# - avec --effacer-grafana seulement, il EFFACE puis recrée le volume de Grafana (test du provisioning) : le
+#   jeton de vigie est perdu, comme avec verifier-v0.5.sh ;
 # - ferme les onglets du homelab pendant le test : le compteur de serveur-http doit augmenter d'exactement 50 ;
 # - il écrit puis supprime une clé « homelab:verifier-v1.1 » dans kv-go.
 set -u
@@ -225,11 +226,17 @@ deux=$(curl -s -b "$cookies" --data-urlencode 'query=sum(up{job=~"serveur-http|k
 [ "$deux" = "2" ]
 verifier "Grafana : « Apps en ligne » = 2 (lu : ${deux:-rien})" $?
 
-docker compose rm -sf grafana >/dev/null 2>&1
-docker volume rm homelab_grafana-data >/dev/null 2>&1
-verifier "volume homelab_grafana-data effacé" $?
-docker compose up -d grafana >/dev/null 2>&1
-tests_apps "volume recréé"
+# V1.11 : seulement avec --effacer-grafana. Effacer le volume perd le compte de service « vigie » et son jeton
+# (vigie tombe en 401, 18/12/2026), les sessions et les réglages faits à la main.
+if [ "${1:-}" = "--effacer-grafana" ]; then
+  docker compose rm -sf grafana >/dev/null 2>&1
+  docker volume rm homelab_grafana-data >/dev/null 2>&1
+  verifier "volume homelab_grafana-data effacé" $?
+  docker compose up -d grafana >/dev/null 2>&1
+  tests_apps "volume recréé"
+else
+  echo "SAUTÉ  effacement du volume de Grafana : relancer avec --effacer-grafana pour le tester (perd le jeton de vigie)"
+fi
 
 echo
 echo "$echecs échec(s)."
