@@ -130,14 +130,16 @@ services:
       "-gmail-adresse", "${GMAIL_ADRESSE:?à définir dans .env, voir .env.example}",
       "-gmail-mot-de-passe", "/run/secrets/gmail_mot_de_passe",
       # V1.8 : la clé d'API de La bonne alternance (une seconde source de la recherche), dans le coffre.
-      "-lba-cle", "/run/secrets/lba_cle"]
+      "-lba-cle", "/run/secrets/lba_cle",
+      # V1.10 : le jeton de vigie (le tableau de bord du terminal), pour GET /api/relances. Dans le coffre.
+      "-jeton-vigie", "/run/secrets/candidatures_vigie_jeton"]
     environment:
       # Plafond souple de Go : une pièce jointe de 10 Mo est lue en mémoire. Sous la limite du conteneur.
       GOMEMLIMIT: 96MiB
     volumes:
       # La base SQLite et les pièces jointes. Un volume nommé : il survit à « docker compose down ».
       - "candidatures-data:/data"
-    secrets: [candidatures_password, gmail_mot_de_passe, lba_cle]
+    secrets: [candidatures_password, gmail_mot_de_passe, lba_cle, candidatures_vigie_jeton]
     networks:
       web-candidatures:
         ipv4_address: 10.213.40.2
@@ -441,3 +443,8 @@ secrets:
     # V1.8 : la clé d'API de La bonne alternance (compte sur api.apprentissage.beta.gouv.fr, clé « production »),
     # ajoutée par « coffre ajouter lba_cle » et déposée en mémoire par « coffre deverrouiller ».
     file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/lba_cle"
+  candidatures_vigie_jeton:
+    # V1.10 : le jeton que vigie montre à l'app (en-tête Authorization: Bearer) pour lire les relances du jour.
+    # Tiré au hasard par « coffre generer candidatures_vigie_jeton », déposé en mémoire par « coffre deverrouiller ».
+    # vigie lit le même fichier sur l'hôte : aucun port nouveau, il passe par Caddy (127.0.0.1:8001).
+    file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/candidatures_vigie_jeton"
