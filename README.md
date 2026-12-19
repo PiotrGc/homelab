@@ -51,6 +51,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.7** : devant Grafana, Caddy ne retire plus que le mot de passe du navigateur (« Basic ») : un jeton « Bearer » passe, pour [vigie](https://github.com/PiotrGc/vigie), le tableau de bord du terminal (17/12/2026)
 - [x] **V1.8** : l'app Candidatures v1.4.0 (recherche rapide, 450 brouillons par jour, menu des Réglages, La bonne alternance), sa clé d'API dans le coffre (`coffre ajouter lba_cle`) (18/12/2026)
 - [x] **V1.9** : l'app Candidatures v1.6.0, une seule recherche dans ses deux sources (La bonne alternance, puis l'annuaire) (testée par Piotr le 18/12/2026)
+- [ ] **V1.11** : maintenance : Grafana 13.3.3, serveur-http et kv-go v1.2.1 (Go 1.27.5), le jeton d'Alertmanager plus sur le disque (secret `ntfy_env`), et `verifier-v0.5.sh` et `verifier-v1.1.sh` n'effacent plus le volume de Grafana (donc le jeton de vigie) sans `--effacer-grafana`
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -280,7 +281,7 @@ Depuis la V1.5, les mots de passe ne sont plus lus en clair dans `secrets/`. Ils
 ```sh
 bash scripts/demarrer.sh        # je tape le mot de passe du coffre
 ```
-Au boot, Docker relance seul Caddy, kv-go, Prometheus, node-exporter, et ntfy (ses variables sont gardées par Docker, voir les limites). **serveur-http, l'app Candidatures, Alertmanager et Grafana attendent**, arrêtés : leur secret n'existe pas encore (essai V1.5 : `docker restart` refuse, « no such file or directory », et le conteneur reste arrêté ; le comportement au vrai boot est à confirmer au premier redémarrage). Pendant ce temps, **aucune alerte ne part** (Alertmanager est arrêté). `demarrer.sh` déverrouille le coffre, recrée ces quatre services (`--force-recreate`, voir plus bas), puis lance le reste.
+Au boot, Docker relance seul Caddy, kv-go, Prometheus et node-exporter. **serveur-http, l'app Candidatures, Alertmanager, ntfy (depuis la V1.11) et Grafana attendent**, arrêtés : leur secret n'existe pas encore (essai V1.5 : `docker restart` refuse, « no such file or directory », et le conteneur reste arrêté ; le comportement au vrai boot est à confirmer au premier redémarrage). Pendant ce temps, **aucune alerte ne part** (Alertmanager est arrêté). `demarrer.sh` déverrouille le coffre, recrée ces quatre services (`--force-recreate`, voir plus bas), puis lance le reste.
 
 ### La migration (une fois)
 ```sh
@@ -303,7 +304,7 @@ bash scripts/verifier-v1.5.sh --deploye
 - **V1.6 : les anciens `verifier-v*.sh` lisent les mots de passe dans le coffre déverrouillé** (`$XDG_RUNTIME_DIR/coffre/`), plus dans `secrets/`, qui ne garde que `coffre.chiffre` après la rotation. `verifier-v0.3.sh` et `verifier-v0.4.sh` ont des contrôles périmés depuis la V0.4 (ancien port de serveur-http, ports 8001 et 8002 ajoutés depuis) : ils échouaient déjà avant.
 
 ### Limites
-- **Les variables de ntfy sont sur le disque.** Compose recopie le contenu de `ntfy_env` (les hachages bcrypt des comptes, et **le jeton d'Alertmanager en clair**) dans la config du conteneur, que Docker écrit dans `~/.local/share/docker/containers/<id>/config.v2.json` (600, disque `/home`), et que `docker inspect` affiche (essai V1.5). C'est aussi pourquoi ntfy redémarre seul au boot.
+- **Corrigé en V1.11 : les variables de ntfy étaient sur le disque.** En V1.5, Compose recopiait le contenu de `ntfy_env` (les hachages bcrypt des comptes, et **le jeton d'Alertmanager en clair**) dans la config du conteneur (`~/.local/share/docker/containers/<id>/config.v2.json`, et `docker inspect`). Depuis la V1.11, `ntfy_env` est un secret que ntfy lit à son démarrage (`entrypoint` dans `compose.yaml`) : rien sur le disque, mais ntfy attend `demarrer.sh` au boot.
 - **`docker compose config` affiche ces variables**, jeton compris, dans le terminal (et son historique de défilement) : utiliser `docker compose config --no-env-resolution`.
 - **Un conteneur garde l'ancien secret jusqu'à sa recréation**, et y lit des zéros si le secret a été remplacé : toujours `scripts/demarrer.sh` après un changement.
 - **`coffre verrouiller` pendant que le homelab tourne casse le redémarrage automatique** : une app à secret qui plante ne revient plus seule (fichier absent), et celles qui relisent leur fichier y lisent des zéros. Ne verrouiller qu'après `docker compose down`.
@@ -348,7 +349,7 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Accès à distance par Tailscale seulement**, qui relaie vers `127.0.0.1`. Aucune redirection de port sur la box, et Tailscale Funnel n'est pas activé.
 - **kv-go n'a pas de mot de passe**, donc il reste sur `127.0.0.1` et n'est jamais relayé par Tailscale.
 - **Le nom de mon tailnet n'est pas dans le dépôt** : l'adresse de Grafana vient de `.env` (`GRAFANA_ROOT_URL`).
-- **Aucun secret dans le dépôt** : ils vivent dans `secrets/` et `.env`, que Git ignore. Compose les lit avec ses `secrets:`. Depuis la V1.5, ils sont chiffrés (`secrets/coffre.chiffre`) et ne sont plus lus en clair que depuis la mémoire, `/run/user/1000/coffre/` (section 9). Exception : les variables de ntfy que Docker recopie sur le disque (section 9, Limites).
+- **Aucun secret dans le dépôt** : ils vivent dans `secrets/` et `.env`, que Git ignore. Compose les lit avec ses `secrets:`. Depuis la V1.5, ils sont chiffrés (`secrets/coffre.chiffre`) et ne sont plus lus en clair que depuis la mémoire, `/run/user/1000/coffre/` (section 9). (Jusqu'à la V1.10, une exception : les variables de ntfy, recopiées sur le disque par Docker ; corrigé en V1.11.)
 - **Images épinglées par version**, jamais `latest`. Les actions GitHub sont épinglées par leur SHA.
 - **Réseaux séparés** : serveur-http est seul avec Caddy sur un réseau `internal` (aucune sortie vers Internet), le monitoring (Prometheus, node-exporter, Grafana) sur un autre réseau `internal` avec Caddy, et kv-go sur un troisième, que Caddy ne voit pas.
 - **node-exporter sans privilège** : pas de `pid: host` ni de réseau de l'hôte. Il lit `/proc` et `/sys` du PC en lecture seule, et pour la taille du disque « / », seulement `/srv` (vide) : ni `/etc`, ni `/home`, ni `/run`, où vit le socket de Docker. Un montage non récursif de `/` est refusé par le noyau en rootless.

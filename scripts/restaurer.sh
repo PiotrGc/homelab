@@ -37,7 +37,7 @@ docker compose config --quiet || {
   exit 1
 }
 
-# V1.5 (relecture) : « config » ne vérifie que l'env_file de ntfy ; les 5 secrets « file: » ne sont vus
+# V1.5 (relecture) : « config » ne vérifie aucun secret « file: » (ntfy_env compris depuis la V1.11) : ils ne sont vus
 # qu'au démarrage. On les vérifie tous AVANT de vider les volumes.
 for n in candidatures_password gmail_mot_de_passe grafana_admin_password lba_cle ntfy_env ntfy_jeton_alertmanager serveur_http_password; do
   [ -f "${XDG_RUNTIME_DIR:-/absent}/coffre/$n" ] || {

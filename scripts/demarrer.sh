@@ -4,7 +4,7 @@
 # $XDG_RUNTIME_DIR/coffre/, d'où Compose les monte dans les conteneurs.
 #   export COFFRE_FICHIER=~/code/homelab/secrets/coffre.chiffre   # une fois, dans ~/.zshrc par exemple
 #   bash scripts/demarrer.sh
-# Au boot, Docker relance seul les services sans secret (et ntfy, dont les variables sont gardées par Docker) ;
+# Au boot, Docker relance seul les services sans secret (ntfy aussi jusqu'à la V1.10 : plus depuis la V1.11) ;
 # ceux qui lisent un secret restent arrêtés (« no such file or directory ») jusqu'à ce script.
 set -euo pipefail
 cd "$(dirname "$0")/.."

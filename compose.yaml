@@ -64,7 +64,7 @@ services:
     <<: *durci
     # Version précise, jamais « latest », et épinglée par digest comme les autres images. La v1.2 ajoute les
     # métriques (-metrics-addr).
-    image: ghcr.io/piotrgc/serveur-http:v1.2@sha256:d795d9aafdb79dbf3e121e3216ae863f864813fd2c89ae8b730079750e488afc
+    image: ghcr.io/piotrgc/serveur-http:v1.2.1@sha256:85414a872e72b41b1181bda6d072527effd49786fd86ba738579af73232160dd
     # Les options par défaut de l'image, plus -metrics-addr. Les métriques n'ont pas de mot de passe : elles
     # n'écoutent que sur l'adresse de serveur-http dans « metrics-http », jamais sur « back » (Caddy).
     command: ["-lan", "-dir", "/data", "-password-file", "/run/secrets/serveur_http_password",
@@ -87,7 +87,7 @@ services:
 
   kv-go:
     <<: *durci
-    image: ghcr.io/piotrgc/kv-go:v1.2@sha256:ec5ebb2c9fc3172bcb72d06436b5c2f68710d669a972dd99aa1d37d3e7515c72
+    image: ghcr.io/piotrgc/kv-go:v1.2.1@sha256:2932cdbfc06c0f8cc2bc2babb3de6140991ec18117d720a9f75a6b48f60f2f53
     # Reprend les options par défaut de l'image, avec -maxmemory (128 Mo au lieu de 256) et -metrics-addr.
     # -bind : l'adresse de kv-go dans « default », le réseau de son port publié. Pas 0.0.0.0 depuis la V1.1 :
     # kv-go n'a pas de mot de passe, et Prometheus, sur « metrics-kv », ne doit lire que /metrics.
@@ -247,11 +247,11 @@ services:
   ntfy:
     <<: *durci
     image: binwiederhier/ntfy:v2.38.3@sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51
-    command: ["serve", "--config", "/etc/ntfy/server.yml"]
-    # V1.5 : lu dans le tmpfs du coffre (nom ntfy_env : le coffre refuse le point). Compose recopie ces variables
-    # dans la config du conteneur, SUR LE DISQUE (essai V1.5) : ntfy redémarre donc au boot sans le coffre. Fichier
-    # absent (coffre verrouillé) : « docker compose up » et « config » échouent pour tout le projet.
-    env_file: ["${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/ntfy_env"]
+    # V1.11 : ses comptes et le jeton d'Alertmanager (ntfy_env du coffre) sont lus au démarrage dans un secret.
+    # En V1.5, un env_file : Compose les recopiait dans la config du conteneur, SUR LE DISQUE (config.v2.json,
+    # docker inspect), jeton en clair. ntfy attend donc scripts/demarrer.sh au boot, comme Alertmanager.
+    entrypoint: ["/bin/sh", "-c", "set -a && . /run/secrets/ntfy_env && set +a && exec ntfy serve --config /etc/ntfy/server.yml"]
+    secrets: [ntfy_env]
     environment:
       # L'adresse vue par le téléphone : https://<pc>.<tailnet>.ts.net:8444 (hors du dépôt : le nom du tailnet).
       NTFY_BASE_URL: "${NTFY_BASE_URL:?à définir dans .env, voir .env.example}"
@@ -277,7 +277,7 @@ services:
   # fichiers du dépôt (grafana/), relus à chaque démarrage : effacer son volume ne les perd pas.
   grafana:
     <<: *durci
-    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+    image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
     environment:
       # Le mot de passe du compte « admin », lu dans le secret au premier démarrage (base de données vide).
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
@@ -428,6 +428,10 @@ secrets:
     # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus lu en clair depuis le disque. Absent, le
     # service ne démarre pas (« bind source path does not exist ») : il attend scripts/demarrer.sh (D17).
     file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/ntfy_jeton_alertmanager"
+  ntfy_env:
+    # V1.4 : les comptes de ntfy (hachages bcrypt) et le jeton d'Alertmanager (scripts/creer-ntfy.sh), lisible
+    # par nobody (644). V1.11 : un secret, plus un env_file (voir le service ntfy). Absent, ntfy ne démarre pas.
+    file: "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd puis scripts/demarrer.sh (README, Coffre de secrets)}/coffre/ntfy_env"
   gmail_mot_de_passe:
     # V1.3 : le mot de passe d'application de l'adresse Gmail des brouillons (16 lettres), écrit par moi.
     # V1.5 : déposé en mémoire (tmpfs) par « coffre deverrouiller », plus lu en clair depuis le disque. Absent, le
