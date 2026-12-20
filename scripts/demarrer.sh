@@ -35,3 +35,23 @@ mapfile -t a_secret < <(docker compose config --format json \
 docker compose up -d --force-recreate "${a_secret[@]}"
 docker compose up -d
 echo "Homelab démarré. Services à secret recréés : ${a_secret[*]}."
+
+# V1.10 : le jeton de vigie. S'il manque, ou si Grafana le refuse (volume recréé, par exemple après restaurer.sh),
+# scripts/creer-jeton-vigie.sh recrée le compte de service et son jeton (il redemande le mot de passe du coffre).
+# Grafana met quelques secondes à démarrer : on attend sa page de santé, 60 s au plus.
+for _ in $(seq 60); do
+  [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/grafana/api/health)" = 200 ] && break
+  sleep 1
+done
+jeton_vigie="$XDG_RUNTIME_DIR/coffre/grafana_vigie_jeton"
+code=absent
+if [ -s "$jeton_vigie" ]; then
+  # curl -K - : le jeton passe par l'entrée standard, jamais dans la liste des processus. || true : sous set -e, un
+  # Grafana injoignable ne doit pas arrêter le script ici.
+  code=$(printf 'header = "Authorization: Bearer %s"\n' "$(cat "$jeton_vigie")" |
+    curl -s -K - -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8000/grafana/api/datasources/proxy/uid/prometheus/api/v1/query?query=up') || true
+fi
+if [ "$code" != "200" ]; then
+  echo "Jeton de vigie $code ou refusé par Grafana : je le recrée."
+  bash scripts/creer-jeton-vigie.sh || echo "Jeton de vigie non recréé : relancer bash scripts/creer-jeton-vigie.sh" >&2
+fi

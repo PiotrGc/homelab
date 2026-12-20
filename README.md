@@ -51,6 +51,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.7** : devant Grafana, Caddy ne retire plus que le mot de passe du navigateur (« Basic ») : un jeton « Bearer » passe, pour [vigie](https://github.com/PiotrGc/vigie), le tableau de bord du terminal (17/12/2026)
 - [x] **V1.8** : l'app Candidatures v1.4.0 (recherche rapide, 450 brouillons par jour, menu des Réglages, La bonne alternance), sa clé d'API dans le coffre (`coffre ajouter lba_cle`) (18/12/2026)
 - [x] **V1.9** : l'app Candidatures v1.6.0, une seule recherche dans ses deux sources (La bonne alternance, puis l'annuaire) (testée par Piotr le 18/12/2026)
+- [ ] **V1.10** : l'app Candidatures v1.5.0 et son API pour [vigie](https://github.com/PiotrGc/vigie) (le jeton `candidatures_vigie_jeton`, dans le coffre) ; `scripts/creer-jeton-vigie.sh` recrée tout seul le compte de service Grafana de vigie quand son jeton est refusé
 - [x] **V1.11** : maintenance : Grafana 13.3.3, serveur-http et kv-go v1.2.1 (Go 1.27.5), le jeton d'Alertmanager plus sur le disque (secret `ntfy_env`), et `verifier-v0.5.sh` et `verifier-v1.1.sh` n'effacent plus le volume de Grafana (donc le jeton de vigie) sans `--effacer-grafana` (verifier-v1.11.sh : 0 échec le 19/12/2026)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
@@ -309,6 +310,16 @@ bash scripts/verifier-v1.5.sh --deploye
 - **Un conteneur garde l'ancien secret jusqu'à sa recréation**, et y lit des zéros si le secret a été remplacé : toujours `scripts/demarrer.sh` après un changement.
 - **`coffre verrouiller` pendant que le homelab tourne casse le redémarrage automatique** : une app à secret qui plante ne revient plus seule (fichier absent), et celles qui relisent leur fichier y lisent des zéros. Ne verrouiller qu'après `docker compose down`.
 - **Un swap sur disque** recevrait des pages du tmpfs : ce PC n'a que zram (`coffre deverrouiller` avertit sinon).
+
+### Les jetons de vigie (V1.10)
+[vigie](https://github.com/PiotrGc/vigie), le tableau de bord du terminal, lit deux jetons dans le coffre :
+
+```sh
+coffre generer candidatures_vigie_jeton   # une fois : 64 caractères au hasard, que l'app attend sur GET /api/relances
+bash scripts/demarrer.sh                  # dépose les secrets, démarre ; recrée le jeton Grafana de vigie s'il est refusé
+```
+
+`scripts/creer-jeton-vigie.sh` (appelé par `demarrer.sh` quand Grafana refuse le jeton, ou à la main) se connecte à Grafana en admin, réutilise ou crée le compte de service `vigie` (rôle Viewer), révoque ses anciens jetons, en crée un, et le range dans le coffre sous `grafana_vigie_jeton`. Le jeton n'est jamais affiché ni écrit sur le disque. Il redemande le mot de passe du coffre une fois, et le vérifie avant de toucher aux jetons. Utile après tout volume Grafana recréé (`restaurer.sh`, un vérificateur qui l'efface).
 
 ## Architecture
 ```mermaid
