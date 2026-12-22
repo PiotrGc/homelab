@@ -87,7 +87,7 @@ services:
 
   kv-go:
     <<: *durci
-    image: ghcr.io/piotrgc/kv-go:v1.2.1@sha256:2932cdbfc06c0f8cc2bc2babb3de6140991ec18117d720a9f75a6b48f60f2f53
+    image: ghcr.io/piotrgc/kv-go:v1.3@sha256:3a24d98a1af29f3796e97ee1c7c7dc2f013500685b8c3543e3a9ba31f07d29a8
     # Reprend les options par défaut de l'image, avec -maxmemory (128 Mo au lieu de 256) et -metrics-addr.
     # -bind : l'adresse de kv-go dans « default », le réseau de son port publié. Pas 0.0.0.0 depuis la V1.1 :
     # kv-go n'a pas de mot de passe, et Prometheus, sur « metrics-kv », ne doit lire que /metrics.

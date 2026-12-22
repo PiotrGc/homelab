@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests de passage de la V1.11 (maintenance) :
-#   - Grafana 13.3.3, serveur-http et kv-go v1.2.1 (Go 1.27.5), épinglés par digest ;
+#   - Grafana 13.3.3, serveur-http v1.2.1 et kv-go (v1.2.1 en V1.11), épinglés par digest ;
 #   - le jeton d'Alertmanager n'est plus sur le disque : ntfy lit ntfy_env comme un secret à son démarrage, et
 #     la config Docker du conteneur (config.v2.json, docker inspect) ne le contient plus ; il marche toujours ;
 #   - verifier-v0.5.sh et verifier-v1.1.sh n'effacent le volume de Grafana qu'avec --effacer-grafana.
@@ -16,12 +16,13 @@ verifier() {
 
 grafana=grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
 http=ghcr.io/piotrgc/serveur-http:v1.2.1@sha256:85414a872e72b41b1181bda6d072527effd49786fd86ba738579af73232160dd
-kv=ghcr.io/piotrgc/kv-go:v1.2.1@sha256:2932cdbfc06c0f8cc2bc2babb3de6140991ec18117d720a9f75a6b48f60f2f53
+# V1.15 : kv-go a changé de version depuis ; la sienne est lue dans compose.yaml, où le digest est exigé.
+kv=$(sed -n 's|^ *image: \(ghcr.io/piotrgc/kv-go:v[0-9.]*@sha256:[0-9a-f]\{64\}\)$|\1|p' compose.yaml)
 
 # ================= Sans déploiement : le dépôt seul =================
 echo "--- Sans déploiement"
 for i in "$grafana" "$http" "$kv"; do
-  grep -qF "image: $i" compose.yaml
+  [ -n "$i" ] && grep -qF "image: $i" compose.yaml
   verifier "compose.yaml épingle ${i%%@*}" $?
 done
 ! grep -q '^ *env_file:' compose.yaml && grep -q 'secrets: \[ntfy_env\]' compose.yaml \

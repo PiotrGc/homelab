@@ -56,6 +56,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.12** : l'app Candidatures v1.7.1 (Go 1.27.5 : les failles de Go 1.27.4 atteintes par le code sont corrigées) ; `verifier-v1.12.sh` (20/12/2026)
 - [x] **V1.13** : maintenance : `restaurer.sh` lit la liste des secrets dans `compose.yaml` (il oubliait `candidatures_vigie_jeton`) et refuse avant de toucher aux volumes s'il en manque un ; `verifier-v1.3.sh`, `verifier-v1.8.sh` et `verifier-v1.10.sh` lisent la version attendue de Candidatures dans `compose.yaml`
 - [x] **V1.14** : maintenance : `scripts/verifier-tout.sh` lance les vérificateurs encore valables et donne un résumé (ceux qui arrêtent ou modifient quelque chose : seulement avec `--avec-effets`) ; `verifier-v1.12.sh` lit la version de Candidatures dans `compose.yaml`, et `verifier-v1.5.sh` connaît le secret ajouté en V1.10
+- [x] **V1.15** : kv-go v1.3 : si son journal ne s'écrit plus (disque plein), il refuse les écritures au lieu de perdre des données en silence ; `verifier-v1.1.sh` et `verifier-v1.11.sh` lisent sa version dans `compose.yaml` (`verifier-tout.sh` : 0 échec le 22/12/2026, après redémarrage du PC)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.

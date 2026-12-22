@@ -78,10 +78,12 @@ attendre_url() {
 # ---------- Images et config ----------
 docker compose exec -T prometheus promtool check config /etc/prometheus/prometheus.yml >/dev/null 2>&1
 verifier "prometheus.yml valide (promtool check config)" $?
-for paire in serveur-http=ghcr.io/piotrgc/serveur-http:v1.2.1@ kv-go=ghcr.io/piotrgc/kv-go:v1.2.1@; do
-  image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q "${paire%%=*}")" 2>/dev/null)
-  [[ $image == "${paire#*=}"sha256:* ]]
-  verifier "${paire%%=*} tourne en v1.2.1 (V1.11), épinglée par digest (trouvé : ${image:-pas lancé})" $?
+# V1.15 : la version attendue est celle de compose.yaml, pour que ce test survive aux mises à jour des apps.
+for service in serveur-http kv-go; do
+  attendue=$(sed -n "s|^ *image: \(ghcr.io/piotrgc/$service:.*\)\$|\1|p" compose.yaml)
+  image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q "$service")" 2>/dev/null)
+  [ "$image" = "$attendue" ] && [[ $image == *@sha256:* ]]
+  verifier "$service tourne dans la version de compose.yaml, épinglée par digest (trouvé : ${image:-pas lancé})" $?
 done
 
 # ---------- Prometheus lit les deux apps ----------
