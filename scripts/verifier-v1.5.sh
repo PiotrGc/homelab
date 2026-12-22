@@ -29,8 +29,8 @@ for s in c.get("secrets", {}).values(): print(s["file"])
 for svc in c["services"].values():
     for e in svc.get("env_file", []): print(e["path"])'
 }
-# Depuis la V1.8 : lba_cle (La bonne alternance).
-attendus="candidatures_password gmail_mot_de_passe grafana_admin_password lba_cle ntfy_env ntfy_jeton_alertmanager serveur_http_password"
+# Depuis la V1.8 : lba_cle (La bonne alternance). Depuis la V1.10 : candidatures_vigie_jeton (ajouté ici en V1.14).
+attendus="candidatures_password candidatures_vigie_jeton gmail_mot_de_passe grafana_admin_password lba_cle ntfy_env ntfy_jeton_alertmanager serveur_http_password"
 
 # ================= Sans déploiement : le dépôt seul =================
 echo "--- Sans déploiement"
@@ -61,7 +61,7 @@ verifier "sans XDG_RUNTIME_DIR, compose refuse avec le message clair" $?
 trouves=$(XDG_RUNTIME_DIR=$faux sources_coffre | sort)
 noms=$(sed "s|^$faux/coffre/||" <<<"$trouves" | xargs)
 ! grep -qv "^$faux/coffre/[a-z0-9_]*\$" <<<"$trouves" && [ "$noms" = "$attendus" ]
-verifier "les 6 secrets (5 « file: » et l'env_file de ntfy) sont lus dans \$XDG_RUNTIME_DIR/coffre/ (trouvé : $noms)" $?
+verifier "les 8 secrets sont lus dans \$XDG_RUNTIME_DIR/coffre/ (trouvé : $noms)" $?
 lignes=$(grep -n '\./secrets/' "$fichier" | grep -v 'coffre\.chiffre')
 [ -z "$lignes" ]
 verifier "plus aucun chemin ./secrets/ dans $fichier (trouvé : ${lignes:-aucun})" $?

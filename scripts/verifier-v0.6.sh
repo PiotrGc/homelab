@@ -78,6 +78,10 @@ verifier "IP Tailscale : 22, 80, 2019, 2020, 3000, 6380, 8000, 8080, 9090, 9100,
 exposes=$(ss -tlnH | awk '{print $4}' | grep -vE '^(127\.0\.0\.1|\[::1\]):|%tailscale0:' | xargs)
 [ -z "$exposes" ]
 verifier "aucun port en écoute sur le Wi-Fi ni sur toutes les interfaces (trouvés : ${exposes:-aucun})" $?
+# V1.14 : après une mise à jour du noyau sans redémarrage, ses modules ont disparu et ss n'affiche plus
+# « %tailscale0 » : les ports de Tailscale échouent ici à tort. Le test reste strict, on dit seulement pourquoi.
+[ -z "$exposes" ] || [ -d "/usr/lib/modules/$(uname -r)" ] \
+  || echo "       (noyau mis à jour depuis le démarrage : redémarrer le PC, puis relancer ce test)"
 ouverts=""
 for port in 443 6380 8000; do
   curl -s -o /dev/null --max-time 2 "http://$ip_lan:$port/"

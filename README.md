@@ -55,6 +55,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.11** : maintenance : Grafana 13.3.3, serveur-http et kv-go v1.2.1 (Go 1.27.5), le jeton d'Alertmanager plus sur le disque (secret `ntfy_env`), et `verifier-v0.5.sh` et `verifier-v1.1.sh` n'effacent plus le volume de Grafana (donc le jeton de vigie) sans `--effacer-grafana` (verifier-v1.11.sh : 0 échec le 19/12/2026)
 - [x] **V1.12** : l'app Candidatures v1.7.1 (Go 1.27.5 : les failles de Go 1.27.4 atteintes par le code sont corrigées) ; `verifier-v1.12.sh` (20/12/2026)
 - [x] **V1.13** : maintenance : `restaurer.sh` lit la liste des secrets dans `compose.yaml` (il oubliait `candidatures_vigie_jeton`) et refuse avant de toucher aux volumes s'il en manque un ; `verifier-v1.3.sh`, `verifier-v1.8.sh` et `verifier-v1.10.sh` lisent la version attendue de Candidatures dans `compose.yaml`
+- [x] **V1.14** : maintenance : `scripts/verifier-tout.sh` lance les vérificateurs encore valables et donne un résumé (ceux qui arrêtent ou modifient quelque chose : seulement avec `--avec-effets`) ; `verifier-v1.12.sh` lit la version de Candidatures dans `compose.yaml`, et `verifier-v1.5.sh` connaît le secret ajouté en V1.10
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -113,6 +114,9 @@ docker compose up -d
 # (Chaque scripts/verifier-v*.sh vérifie l'état de SA version : verifier-v0.3.sh, d'avant Caddy, échoue depuis la V0.4.)
 bash scripts/verifier-v0.5.sh
 bash scripts/verifier-v1.1.sh                  # les métriques des apps et l'isolation de leurs réseaux
+
+# Depuis la V1.14, tous les vérificateurs encore valables d'un coup, sans rien arrêter ni modifier (environ 20 s) :
+bash scripts/verifier-tout.sh
 ```
 
 - serveur-http, par Caddy : <http://127.0.0.1:8000> (n'importe quel nom d'utilisateur, le mot de passe de `secrets/serveur_http_password`).
