@@ -57,10 +57,10 @@ verifier "l'app ne joint ni kv-go, ni les métriques de serveur-http, ni Prometh
 # un service root : le noyau (ptrace_scope) interdit d'entrer sans root dans l'espace réseau de Docker rootless.
 
 image=$(docker inspect --format '{{.Config.Image}}' "$conteneur" 2>/dev/null)
-# Depuis la V1.4 : la v1.2.0 (le nombre de candidatures à relancer dans ses métriques).
-# Depuis la V1.9 : la v1.6.0 (les deux sources de recherche en une).
-[[ $image == ghcr.io/piotrgc/candidatures:v1.6.0@sha256:* ]]
-verifier "candidatures tourne en v1.6.0, épinglée par digest (trouvé : ${image:-pas lancé})" $?
+# V1.13 : la version attendue est celle de compose.yaml, pour que ce test survive aux mises à jour de l'app.
+attendue=$(sed -n 's/^ *image: \(ghcr\.io\/piotrgc\/candidatures:.*\)$/\1/p' compose.yaml)
+[ "$image" = "$attendue" ] && [[ $image == *@sha256:* ]]
+verifier "candidatures tourne dans la version de compose.yaml, épinglée par digest (trouvé : ${image:-pas lancé})" $?
 docker compose logs candidatures 2>/dev/null | grep -q "prêt sur"
 verifier "l'app a démarré avec son adresse Gmail et son secret" $?
 

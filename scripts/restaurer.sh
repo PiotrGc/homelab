@@ -38,10 +38,14 @@ docker compose config --quiet || {
 }
 
 # V1.5 (relecture) : « config » ne vérifie aucun secret « file: » (ntfy_env compris depuis la V1.11) : ils ne sont vus
-# qu'au démarrage. On les vérifie tous AVANT de vider les volumes.
-for n in candidatures_password gmail_mot_de_passe grafana_admin_password lba_cle ntfy_env ntfy_jeton_alertmanager serveur_http_password; do
-  [ -f "${XDG_RUNTIME_DIR:-/absent}/coffre/$n" ] || {
-    echo "Secret $n absent du coffre déverrouillé : volumes non touchés. Coffre attendu : $PWD/secrets/coffre.chiffre" >&2
+# qu'au démarrage. On les vérifie tous AVANT de vider les volumes. V1.13 : la liste est lue dans compose.yaml, comme
+# dans demarrer.sh ; écrite à la main, elle avait oublié candidatures_vigie_jeton (V1.10).
+mapfile -t secrets_compose < <(docker compose config --format json \
+  | python3 -I -c 'import json,sys; print("\n".join(sorted(s["file"] for s in json.load(sys.stdin)["secrets"].values())))')
+[ -n "${secrets_compose[0]:-}" ] || { echo "Aucun secret trouvé dans compose.yaml : volumes non touchés." >&2; exit 1; }
+for f in "${secrets_compose[@]}"; do
+  [ -f "$f" ] || {
+    echo "Secret ${f##*/} absent du coffre déverrouillé : volumes non touchés. Coffre attendu : $PWD/secrets/coffre.chiffre" >&2
     exit 1
   }
 done

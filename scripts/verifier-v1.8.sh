@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests de passage de la V1.8 : l'app Candidatures v1.4.0 et sa clé de La bonne alternance, dans le coffre.
-#   - l'app tourne en v1.6.0 depuis la V1.9 (v1.4.0 en V1.8), épinglée par digest, avec -lba-cle ;
+#   - l'app tourne dans la version de compose.yaml (v1.4.0 en V1.8), épinglée par digest, avec -lba-cle ;
 #   - la clé est dans le coffre déverrouillé (644, lisible par nobody), et plus nulle part en clair ;
 #   - l'app joint l'API de La bonne alternance par sa sortie (443).
 # À lancer sous Arch, sans sudo, après scripts/demarrer.sh : bash scripts/verifier-v1.8.sh
@@ -14,8 +14,10 @@ verifier() {
 
 conteneur=$(docker compose ps -q candidatures 2>/dev/null)
 image=$(docker inspect --format '{{.Config.Image}}' "$conteneur" 2>/dev/null)
-[[ $image == ghcr.io/piotrgc/candidatures:v1.6.0@sha256:* ]]
-verifier "candidatures tourne en v1.6.0, épinglée par digest (trouvé : ${image:-pas lancé})" $?
+# V1.13 : la version attendue est celle de compose.yaml, pour que ce test survive aux mises à jour de l'app.
+attendue=$(sed -n 's/^ *image: \(ghcr\.io\/piotrgc\/candidatures:.*\)$/\1/p' compose.yaml)
+[ "$image" = "$attendue" ] && [[ $image == *@sha256:* ]]
+verifier "candidatures tourne dans la version de compose.yaml, épinglée par digest (trouvé : ${image:-pas lancé})" $?
 docker inspect --format '{{join .Args " "}}' "$conteneur" 2>/dev/null | grep -q -- '-lba-cle /run/secrets/lba_cle'
 verifier "l'app reçoit -lba-cle /run/secrets/lba_cle" $?
 

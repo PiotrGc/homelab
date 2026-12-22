@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests de passage de la V1.10 : l'app Candidatures v1.5.0 et son API pour vigie (GET /api/relances).
-#   - l'app tourne en v1.5.0, épinglée par digest, avec -jeton-vigie ;
+#   - l'app tourne dans la version de compose.yaml (v1.5.0 en V1.10), épinglée par digest, avec -jeton-vigie ;
 #   - le jeton est dans le coffre déverrouillé (64 caractères hexadécimaux), et nulle part ailleurs ;
 #   - à travers Caddy (127.0.0.1:8001) : 401 sans jeton ou avec un faux, 200 et une liste JSON avec le bon.
 # Ne modifie rien. À lancer sous Arch, sans sudo, après scripts/demarrer.sh : bash scripts/verifier-v1.10.sh
@@ -25,8 +25,10 @@ avec_jeton() {
 }
 
 # ---------- La config ----------
-grep -qE 'image: ghcr\.io/piotrgc/candidatures:v1\.5\.0@sha256:[0-9a-f]{64}$' compose.yaml
-verifier "compose.yaml : l'app en v1.5.0, épinglée par digest" $?
+# V1.13 : la version attendue est celle de compose.yaml, pour que ce test survive aux mises à jour de l'app.
+attendue=$(sed -n 's/^ *image: \(ghcr\.io\/piotrgc\/candidatures:.*\)$/\1/p' compose.yaml)
+[[ $attendue =~ :v[0-9.]+@sha256:[0-9a-f]{64}$ ]]
+verifier "compose.yaml : l'app épinglée par version et digest" $?
 grep -q '"-jeton-vigie", "/run/secrets/candidatures_vigie_jeton"' compose.yaml &&
   grep -q 'lba_cle, candidatures_vigie_jeton]' compose.yaml
 verifier "compose.yaml : -jeton-vigie et son secret donnés à l'app" $?
@@ -40,8 +42,8 @@ verifier "Le jeton est dans le coffre déverrouillé (64 caractères hexadécima
 verifier "Le jeton n'apparaît pas dans la config du conteneur (ni variable, ni argument)" $?
 
 # ---------- Le conteneur ----------
-docker inspect -f '{{.Config.Image}}' homelab-candidatures-1 2>/dev/null | grep -q ':v1\.5\.0@'
-verifier "Le conteneur de l'app tourne en v1.5.0" $?
+[ -n "$attendue" ] && [ "$(docker inspect -f '{{.Config.Image}}' homelab-candidatures-1 2>/dev/null)" = "$attendue" ]
+verifier "Le conteneur de l'app tourne dans la version de compose.yaml" $?
 [ "$(docker inspect -f '{{.State.Running}}' homelab-candidatures-1 2>/dev/null)" = "true" ]
 verifier "Le conteneur de l'app tourne (l'image n'a pas de healthcheck)" $?
 

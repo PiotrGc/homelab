@@ -54,6 +54,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.10** : l'app Candidatures v1.5.0 et son API pour [vigie](https://github.com/PiotrGc/vigie) (le jeton `candidatures_vigie_jeton`, dans le coffre) ; `scripts/creer-jeton-vigie.sh` recrée tout seul le compte de service Grafana de vigie quand son jeton est refusé
 - [x] **V1.11** : maintenance : Grafana 13.3.3, serveur-http et kv-go v1.2.1 (Go 1.27.5), le jeton d'Alertmanager plus sur le disque (secret `ntfy_env`), et `verifier-v0.5.sh` et `verifier-v1.1.sh` n'effacent plus le volume de Grafana (donc le jeton de vigie) sans `--effacer-grafana` (verifier-v1.11.sh : 0 échec le 19/12/2026)
 - [x] **V1.12** : l'app Candidatures v1.7.1 (Go 1.27.5 : les failles de Go 1.27.4 atteintes par le code sont corrigées) ; `verifier-v1.12.sh` (20/12/2026)
+- [x] **V1.13** : maintenance : `restaurer.sh` lit la liste des secrets dans `compose.yaml` (il oubliait `candidatures_vigie_jeton`) et refuse avant de toucher aux volumes s'il en manque un ; `verifier-v1.3.sh`, `verifier-v1.8.sh` et `verifier-v1.10.sh` lisent la version attendue de Candidatures dans `compose.yaml`
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -107,8 +108,8 @@ openssl rand -hex 16 | tr -d '\n' > secrets/grafana_admin_password && chmod 644 
 # bash scripts/demarrer.sh
 docker compose up -d
 
-# Les tests de passage de la version en cours : 0 échec attendu. Ils arrêtent puis relancent serveur-http, et
-# effacent puis recréent le volume de Grafana.
+# Les tests de passage de la version en cours : 0 échec attendu. Ils arrêtent puis relancent serveur-http.
+# Le volume de Grafana n'est effacé puis recréé qu'avec --effacer-grafana (V1.11).
 # (Chaque scripts/verifier-v*.sh vérifie l'état de SA version : verifier-v0.3.sh, d'avant Caddy, échoue depuis la V0.4.)
 bash scripts/verifier-v0.5.sh
 bash scripts/verifier-v1.1.sh                  # les métriques des apps et l'isolation de leurs réseaux
@@ -159,7 +160,7 @@ Les tests du téléphone :
 
 ```sh
 bash scripts/sauvegarder.sh                    # quelques secondes ; kv-go, Prometheus et Grafana s'arrêtent pendant la copie
-bash scripts/restaurer.sh backups/<date>       # VIDE les trois volumes, les remplit avec la sauvegarde, puis relance tout
+bash scripts/restaurer.sh backups/<date>       # VIDE les volumes sauvegardés (celui de Candidatures aussi), les remplit avec la sauvegarde, puis relance tout
 ```
 
 - La copie passe par un conteneur Alpine jetable, sans réseau et avec le seul droit utile (`DAC_READ_SEARCH` pour lire, `CHOWN`, `DAC_OVERRIDE` et `FOWNER` pour restaurer), car les fichiers des volumes appartiennent à `nobody`.
