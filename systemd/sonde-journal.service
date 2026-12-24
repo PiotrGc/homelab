@@ -1,0 +1,24 @@
+# V1.17 : donne le journal système à Sonde. journalctl tourne ici, sous mon compte (groupe wheel : il lit tout le
+# journal, sans sudo), et écrit dans un tube nommé que le conteneur de Sonde lit. Rien ne va sur le disque.
+# Installer (une fois) :  systemctl --user enable --now ~/code/homelab/systemd/sonde-journal.service
+# Retirer :               systemctl --user disable --now sonde-journal.service
+[Unit]
+Description=Homelab : le journal système pour Sonde (tube nommé)
+# Au boot, le dossier doit exister avant que Docker relance le conteneur qui le monte.
+Before=docker.service
+
+[Service]
+# $XDG_RUNTIME_DIR/sonde, en mémoire. Preserve : le conteneur le garde monté, un arrêt ne doit pas le supprimer.
+RuntimeDirectory=sonde
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+ExecStartPre=/bin/sh -c 'test -p %t/sonde/journald || mkfifo -m 644 %t/sonde/journald'
+# -a : garder les longs champs. --output-fields : seulement ce que lisent les règles (voir le README de Sonde).
+# Ouvrir le tube attend que Sonde le lise ; si Sonde s'arrête, journalctl échoue à sa prochaine ligne et repart.
+ExecStart=/bin/sh -c 'exec journalctl -a -f -n 0 -o json --output-fields=MESSAGE,MESSAGE_ID,SYSLOG_IDENTIFIER,UNIT,USER_UNIT,_SYSTEMD_UNIT,_PID,_UID > %t/sonde/journald'
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

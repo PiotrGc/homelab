@@ -11,6 +11,8 @@ flowchart LR
     grafana --> prom["Prometheus"]
     prom --> apps
     prom --> kv["kv-go"]
+    caddy -. "journal d'accès" .-> sonde["Sonde<br/>mini-SIEM"]
+    prom --> sonde
     prom --> am["Alertmanager"]
     am --> ntfy
     coffre["coffre<br/>secrets en mémoire"] -.-> apps
@@ -58,6 +60,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.14** : maintenance : `scripts/verifier-tout.sh` lance les vérificateurs encore valables et donne un résumé (ceux qui arrêtent ou modifient quelque chose : seulement avec `--avec-effets`) ; `verifier-v1.12.sh` lit la version de Candidatures dans `compose.yaml`, et `verifier-v1.5.sh` connaît le secret ajouté en V1.10
 - [x] **V1.15** : kv-go v1.3 : si son journal ne s'écrit plus (disque plein), il refuse les écritures au lieu de perdre des données en silence ; `verifier-v1.1.sh` et `verifier-v1.11.sh` lisent sa version dans `compose.yaml` (`verifier-tout.sh` : 0 échec le 22/12/2026, après redémarrage du PC)
 - [x] **V1.16** : l'app Candidatures v1.7.2 (la recherche de pistes repropose la page qui n'a pas été finie) ; `verifier-tout.sh --avec-effets` : 14 vérificateurs, 0 échec le 24/12/2026
+- [x] **V1.17** : [Sonde](https://github.com/PiotrGc/sonde), mon mini-SIEM : il lit le journal d'accès de Caddy et le journal système, et une attaque fait sonner le téléphone (section 10) ; Caddy voit la vraie adresse des clients de Tailscale
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -329,6 +332,28 @@ bash scripts/demarrer.sh                  # dépose les secrets, démarre ; recr
 
 `scripts/creer-jeton-vigie.sh` (appelé par `demarrer.sh` quand Grafana refuse le jeton, ou à la main) se connecte à Grafana en admin, réutilise ou crée le compte de service `vigie` (rôle Viewer), révoque ses anciens jetons, en crée un, et le range dans le coffre sous `grafana_vigie_jeton`. Le jeton n'est jamais affiché ni écrit sur le disque. Il redemande le mot de passe du coffre une fois, et le vérifie avant de toucher aux jetons. Utile après tout volume Grafana recréé (`restaurer.sh`, un vérificateur qui l'efface).
 
+## 10. Sonde, la détection d'attaques (V1.17)
+[Sonde](https://github.com/PiotrGc/sonde) lit deux journaux, y applique des règles au format Sigma (taguées ATT&CK), et compte ses détections pour Prometheus, qui alerte par ntfy. Le tableau « Sonde » est dans Grafana. Il est en lecture seule : il n'agit jamais.
+
+| Journal | Comment il arrive |
+|---|---|
+| accès de Caddy | un fichier dans le volume `journal-caddy`, **en mémoire** (tmpfs, 64 Mo, trois fichiers de 10 Mo au plus) |
+| journal système | un tube nommé, `$XDG_RUNTIME_DIR/sonde/journald`, rempli par `journalctl` sur le PC |
+
+En Docker rootless, aucun compte d'un conteneur n'a le droit de lire `/var/log/journal`. `journalctl` tourne donc dans ma session, par un petit service à installer une fois, sans sudo :
+```sh
+systemctl --user enable --now ~/code/homelab/systemd/sonde-journal.service
+docker compose up -d
+bash scripts/verifier-v1.17.sh             # ne modifie rien
+bash scripts/verifier-v1.17.sh --attaque   # une fausse attaque : l'alerte arrive sur le téléphone
+```
+Voir ce qui a été détecté, avec l'adresse et la page : `docker compose logs sonde`.
+
+- **Si `sonde-journal` s'arrête**, Sonde ne voit plus le système : l'alerte « Sonde ne voit plus journald » part au bout de 2 minutes.
+- **Mes propres gestes alertent aussi** : `sudo -s` ou trois mots de passe faux envoient une notification. C'est voulu.
+- **`prometheus/sonde.yml` et `grafana/dashboards/sonde.json`** sont recopiés du dépôt de Sonde : les recopier à chaque nouvelle version.
+- **Pas surveillé** : les accès à ntfy (port 8444). Son client peut mettre son mot de passe dans l'adresse (`?auth=`), qui finirait dans le journal.
+
 ## Architecture
 ```mermaid
 flowchart LR
@@ -347,6 +372,9 @@ flowchart LR
     caddy -- "site :8081" --> cand["Candidatures"]
     prom -- "metrics-candidatures :9090" --> cand
     cand --- cdata[("volume candidatures-data")]
+    prom -- "metrics-sonde :9102" --> sonde["Sonde"]
+    caddy -. "journal-caddy (mémoire)" .-> sonde
+    jctl["journalctl (sur le PC)"] -. "tube nommé" .-> sonde
     prom -- "alertes" --> am["Alertmanager"]
     am -- "notifications" --> ntfy["ntfy"]
     serve -- ":8444 → 127.0.0.1:8002" --> caddy
@@ -362,6 +390,7 @@ flowchart LR
 Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et serveur-http, interne), `monitoring` (Caddy, Prometheus, node-exporter, Grafana, interne), `default` (kv-go seul), et depuis la V1.1 un réseau interne par app pour ses métriques : `metrics-http` (Prometheus et serveur-http) et `metrics-kv` (Prometheus et kv-go). Depuis la V1.2, l'app Candidatures a les deux siens, internes : `web-candidatures` (avec Caddy) et `metrics-candidatures` (avec Prometheus). Tout ce qui est publié l'est sur `127.0.0.1`.
 
 ## Choix de sécurité
+- **Caddy croit l'en-tête `X-Forwarded-For`** (V1.17), mais seulement s'il vient d'une adresse privée. Ses ports ne sont que sur `127.0.0.1` : seuls Tailscale et les programmes du PC le joignent. Un programme du PC pourrait donc mentir sur son adresse dans le journal ; un client du téléphone, non.
 - **Docker rootless** : le démon tourne avec mon utilisateur, pas en root. Un conteneur qui s'échappe n'obtient pas les droits root.
 - **Le socket Docker n'est jamais exposé**, ni monté dans un conteneur ni sur le réseau. Aucun conteneur `privileged`, aucun `network_mode: host`.
 - **Tous les ports sont publiés sur `127.0.0.1`.** Sous Linux, un port publié sur toutes les interfaces passe par les règles de Docker, avant celles du pare-feu de l'hôte.

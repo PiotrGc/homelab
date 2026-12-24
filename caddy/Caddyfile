@@ -17,14 +17,33 @@
 
 	# Un nom fixe pour le site principal : ses métriques portent server="web" au lieu de « srv0 », un nom
 	# qui changerait si on ajoutait un site avant lui.
+	# V1.17 : trusted_proxies. Tailscale relaie les requêtes du téléphone et note l'adresse du client dans
+	# X-Forwarded-For. Sans cette ligne, Caddy l'ignore et toutes les requêtes semblent venir de la même IP (celle de
+	# Docker) : Sonde ne pourrait pas compter les essais par client. Seule une adresse privée peut joindre ces
+	# ports (127.0.0.1 du PC, donc Tailscale ou un programme du PC) : on croit ce qu'elle dit.
 	servers :8080 {
 		name web
+		trusted_proxies static private_ranges
 	}
 	servers :8081 {
 		name candidatures
+		trusted_proxies static private_ranges
 	}
 	servers :8082 {
 		name ntfy
+		trusted_proxies static private_ranges
+	}
+
+	# V1.17 : le journal d'accès des sites, aussi dans un fichier en mémoire que Sonde suit (compose.yaml, volume
+	# journal-caddy). Caddy y masque déjà les mots de passe et les cookies (« REDACTED »). 10 Mo par fichier, deux
+	# anciens gardés : le volume (64 Mo) ne peut pas se remplir.
+	log sonde {
+		output file /journal/acces.log {
+			roll_size 10MiB
+			roll_keep 2
+		}
+		format json
+		include http.log.access
 	}
 }
 

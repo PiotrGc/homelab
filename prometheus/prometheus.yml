@@ -10,6 +10,7 @@ global:
 # V1.4 : les règles d'alerte, et Alertmanager qui les envoie sur mon téléphone (par ntfy).
 rule_files:
   - /etc/prometheus/alertes.yml
+  - /etc/prometheus/sonde.yml
 
 alerting:
   alertmanagers:
@@ -48,3 +49,8 @@ scrape_configs:
   - job_name: candidatures
     static_configs:
       - targets: ["candidatures:9090"]
+
+  # V1.17 : Sonde, sur son réseau (metrics-sonde). La page ne contient que des nombres par règle : ni IP, ni URL.
+  - job_name: sonde
+    static_configs:
+      - targets: ["sonde:9102"]

@@ -40,6 +40,8 @@ services:
     tmpfs: [/tmp]
     volumes:
       - "./caddy/Caddyfile:/etc/caddy/Caddyfile:ro"
+      # V1.17 : son journal d'accès, que Sonde lit (voir le volume, en bas : en mémoire).
+      - "journal-caddy:/journal"
     ports:
       # 127.0.0.1 obligatoire : sans lui, Docker écoute sur toutes les interfaces et contourne le pare-feu.
       - "127.0.0.1:8000:8080"
@@ -150,6 +152,27 @@ services:
     mem_limit: 128m
     memswap_limit: 128m
 
+  # V1.17 : Sonde (https://github.com/PiotrGc/sonde), mon mini-SIEM. Il lit le journal d'accès de Caddy et le journal
+  # système, y cherche des comportements suspects (règles Sigma, ATT&CK), et compte ses détections pour Prometheus, qui
+  # alerte. En lecture seule : il n'agit jamais, et n'a aucune sortie.
+  sonde:
+    <<: *durci
+    image: ghcr.io/piotrgc/sonde:v0.7.0@sha256:ca612a1692b7621ef71dd3d81051584c90def2a18cb6192dab3ac83481218e35
+    command: ["-caddy", "/journaux/caddy/acces.log", "-journald", "/journaux/systeme/journald", "-suivre",
+      "-regles", "/regles", "-metriques", "10.213.47.2:9102"]
+    volumes:
+      - "journal-caddy:/journaux/caddy:ro"
+      # Un tube nommé, rempli par journalctl sur le PC (systemd/sonde-journal.service) : en Docker rootless, aucun
+      # compte du conteneur n'a le droit de lire /var/log/journal.
+      - "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd}/sonde:/journaux/systeme:ro"
+    # Caddy crée le fichier du journal en démarrant : avant lui, Sonde s'arrêterait en erreur.
+    depends_on: [caddy]
+    networks:
+      metrics-sonde:
+        ipv4_address: 10.213.47.2
+    mem_limit: 64m
+    memswap_limit: 64m
+
   # Lit toutes les 15 s les métriques de node-exporter, de Caddy et des apps, et les garde 15 jours.
   # Sa config : prometheus/prometheus.yml. Aucun port publié : Grafana l'interroge sur le réseau « monitoring ».
   prometheus:
@@ -168,6 +191,8 @@ services:
       - "./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"
       # V1.4 : les règles d'alerte.
       - "./prometheus/alertes.yml:/etc/prometheus/alertes.yml:ro"
+      # V1.17 : les alertes de Sonde, recopiées de son dépôt.
+      - "./prometheus/sonde.yml:/etc/prometheus/sonde.yml:ro"
       # Ses mesures survivent à « docker compose down ». Le dossier appartient déjà à nobody dans l'image.
       - "prometheus-data:/prometheus"
     # metrics-http, metrics-kv et metrics-candidatures : il y lit les métriques des apps, et rien d'autre.
@@ -177,6 +202,7 @@ services:
       metrics-http:
       metrics-kv:
       metrics-candidatures:
+      metrics-sonde:
       # V1.4 : il envoie ses alertes à Alertmanager.
       alertes:
     mem_limit: 512m
@@ -403,7 +429,23 @@ networks:
         - subnet: 10.213.46.0/24
           ip_range: 10.213.46.128/25
 
+  # V1.17 : Sonde et Prometheus, et rien d'autre.
+  metrics-sonde:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.213.47.0/24
+          ip_range: 10.213.47.128/25
+
 volumes:
+  # V1.17 : le journal d'accès de Caddy, partagé avec Sonde. En mémoire (tmpfs), à nobody : les adresses et les pages
+  # visitées ne vont pas sur le disque par ce chemin, et un redémarrage du PC l'efface.
+  journal-caddy:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=65534,gid=65534,mode=0750,size=64m"
   kv-go-data:
   prometheus-data:
   grafana-data:
