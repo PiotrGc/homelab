@@ -87,12 +87,12 @@ for service in serveur-http kv-go; do
 done
 
 # ---------- Prometheus lit les deux apps ----------
-# 6 cibles depuis la V1.2 (l'app Candidatures en plus).
-for _ in $(seq 45); do [ "$(promql 'count(up == 1)')" = "6" ] && break; sleep 1; done
+# 6 cibles depuis la V1.2 (l'app Candidatures en plus), 7 depuis la V1.17 (Sonde).
+for _ in $(seq 45); do [ "$(promql 'count(up == 1)')" = "7" ] && break; sleep 1; done
 enligne=$(promql 'count(up == 1)')
 total=$(promql 'count(up)')
-[ "$total" = "6" ] && [ "$enligne" = "6" ]
-verifier "Prometheus : 6 cibles sur 6 en ligne (trouvé : ${enligne:-0} sur ${total:-0})" $?
+[ "$total" = "7" ] && [ "$enligne" = "7" ]
+verifier "Prometheus : 7 cibles sur 7 en ligne (trouvé : ${enligne:-0} sur ${total:-0})" $?
 for job in serveur-http kv-go; do
   [ "$(promql "up{job=\"$job\"}")" = "1" ]
   verifier "Prometheus : la cible $job est en ligne" $?

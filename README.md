@@ -61,6 +61,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.15** : kv-go v1.3 : si son journal ne s'écrit plus (disque plein), il refuse les écritures au lieu de perdre des données en silence ; `verifier-v1.1.sh` et `verifier-v1.11.sh` lisent sa version dans `compose.yaml` (`verifier-tout.sh` : 0 échec le 22/12/2026, après redémarrage du PC)
 - [x] **V1.16** : l'app Candidatures v1.7.2 (la recherche de pistes repropose la page qui n'a pas été finie) ; `verifier-tout.sh --avec-effets` : 14 vérificateurs, 0 échec le 24/12/2026
 - [x] **V1.17** : [Sonde](https://github.com/PiotrGc/sonde), mon mini-SIEM : il lit le journal d'accès de Caddy et le journal système, et une attaque fait sonner le téléphone (section 10) ; Caddy voit la vraie adresse des clients de Tailscale
+- [x] **V1.18** : l'app Candidatures v1.8.0, installable sur l'iPhone et le PC ; kv-go v1.4, dont le journal en panne se voit dans Prometheus et alerte (`JournalKvGoEnPanne`) ; Sonde v1.0.0 (`verifier-v1.18.sh`)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.

@@ -1,0 +1,21 @@
+# V1.18 : tests des alertes de prometheus/alertes.yml. promtool rejoue ces séries et compare les alertes obtenues.
+# Lancer depuis ce dossier : promtool test rules alertes_test.yml (verifier-v1.18.sh le fait).
+rule_files: [alertes.yml]
+evaluation_interval: 15s
+tests:
+  - name: le journal de kv-go en panne alerte au bout d'une minute, pas sur un raté isolé
+    interval: 15s
+    input_series:
+      - series: 'kv_go_aof_write_failed{job="kv-go",instance="kv-go:9121"}'
+        values: "0x3 1x1 0x8 1x20"
+    alert_rule_test:
+      - alertname: JournalKvGoEnPanne
+        eval_time: 2m
+        exp_alerts: []
+      - alertname: JournalKvGoEnPanne
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels: {job: kv-go, instance: "kv-go:9121"}
+            exp_annotations:
+              titre: "kv-go n'enregistre plus rien"
+              description: "Le journal de kv-go ne s'écrit plus depuis 1 minute : il refuse les écritures. Voir l'espace disque, puis « docker compose logs kv-go »."

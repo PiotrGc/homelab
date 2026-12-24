@@ -20,6 +20,15 @@ groups:
           titre: "Disque {{ $labels.mountpoint }} presque plein"
           description: "Le disque {{ $labels.mountpoint }} est plein à {{ $value | humanizePercentage }} (alerte à 85 %)."
 
+      # V1.18 : kv-go refuse les écritures parce que son journal ne s'écrit plus (disque plein…). Il répond encore à
+      # Prometheus, donc ServiceTombe ne le voit pas.
+      - alert: JournalKvGoEnPanne
+        expr: kv_go_aof_write_failed == 1
+        for: 1m
+        annotations:
+          titre: "kv-go n'enregistre plus rien"
+          description: "Le journal de kv-go ne s'écrit plus depuis 1 minute : il refuse les écritures. Voir l'espace disque, puis « docker compose logs kv-go »."
+
       # Les candidatures à relancer (l'app Candidatures, v1.2). Seulement de 9 h à 21 h, heure de Paris en hiver
       # (hour() est en UTC) : l'alerte s'éteint le soir et revient le lendemain matin, une notification par jour.
       - alert: RelanceCandidature

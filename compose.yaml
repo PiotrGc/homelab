@@ -89,7 +89,7 @@ services:
 
   kv-go:
     <<: *durci
-    image: ghcr.io/piotrgc/kv-go:v1.3@sha256:3a24d98a1af29f3796e97ee1c7c7dc2f013500685b8c3543e3a9ba31f07d29a8
+    image: ghcr.io/piotrgc/kv-go:v1.4@sha256:ebcb08b2936b3a2d9715ca0de4e9ea2e85e3579628c6c518e772a39dae7cb671
     # Reprend les options par défaut de l'image, avec -maxmemory (128 Mo au lieu de 256) et -metrics-addr.
     # -bind : l'adresse de kv-go dans « default », le réseau de son port publié. Pas 0.0.0.0 depuis la V1.1 :
     # kv-go n'a pas de mot de passe, et Prometheus, sur « metrics-kv », ne doit lire que /metrics.
@@ -121,7 +121,7 @@ services:
   # celle de serveur-http et de Grafana.
   candidatures:
     <<: *durci
-    image: ghcr.io/piotrgc/candidatures:v1.7.2@sha256:a14e037534e40693e0f6b4eb75b871ae1c80e05a8d092fda2af346c2914526da
+    image: ghcr.io/piotrgc/candidatures:v1.8.0@sha256:ca63703478f320bc1a9ede775b0e00866cc7b14d6c702516a36d0f3f4c52b06e
     # Les options par défaut de l'image, avec des adresses fixes : le site n'écoute que sur web-candidatures
     # (Caddy), les métriques que sur metrics-candidatures (Prometheus), comme kv-go.
     command: ["-db", "/data/candidatures.db", "-fichiers", "/data/fichiers",
@@ -157,7 +157,7 @@ services:
   # alerte. En lecture seule : il n'agit jamais, et n'a aucune sortie.
   sonde:
     <<: *durci
-    image: ghcr.io/piotrgc/sonde:v0.7.0@sha256:ca612a1692b7621ef71dd3d81051584c90def2a18cb6192dab3ac83481218e35
+    image: ghcr.io/piotrgc/sonde:v1.0.0@sha256:35096cc7d5e635ffef9edc06dafcd19b8685f6fdefbbbb71e4e97f66c8f61256
     command: ["-caddy", "/journaux/caddy/acces.log", "-journald", "/journaux/systeme/journald", "-suivre",
       "-regles", "/regles", "-metriques", "10.213.47.2:9102"]
     volumes:

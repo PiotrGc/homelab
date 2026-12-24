@@ -29,8 +29,8 @@ promql() { docker compose exec -T prometheus wget -qO- "http://127.0.0.1:9090/ap
 
 # ---------- Prometheus ----------
 regles=$(promql rules | python3 -I -c 'import json,sys; print(" ".join(sorted(r["name"] for g in json.load(sys.stdin)["data"]["groups"] for r in g["rules"])))' 2>/dev/null)
-[ "$regles" = "DisquePresquePlein RelanceCandidature ServiceTombe" ]
-verifier "les 3 règles sont chargées (trouvé : $regles)" $?
+[ "$regles" = "DisquePresquePlein JournalKvGoEnPanne RelanceCandidature ServiceTombe SondeAveugle SondeDetection SondeGroupesPerdus SondeLignesPerdues" ]
+verifier "les 8 règles sont chargées (trouvé : $regles)" $?
 promql alertmanagers | grep -q '"url":"http://alertmanager:9093/api/v2/alerts"'
 verifier "Prometheus voit Alertmanager" $?
 disques=$(promql 'query?query=node_filesystem_size_bytes' | python3 -I -c 'import json,sys; print(" ".join(sorted(r["metric"]["mountpoint"] for r in json.load(sys.stdin)["data"]["result"])))' 2>/dev/null)
