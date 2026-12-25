@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests de passage de la V1.4 : les alertes du homelab sur mon téléphone (Prometheus → Alertmanager → ntfy).
-#   - Prometheus a ses 8 règles (4 du homelab, 4 de Sonde) et voit Alertmanager ; il lit les deux disques et le nombre de
+#   - Prometheus a chargé toutes les règles du dépôt et voit Alertmanager ; il lit les deux disques et le nombre de
 #     candidatures à relancer (app v1.2.0) ;
 #   - Alertmanager n'a aucune sortie ; ntfy n'en a qu'une, à lui seul (le « réveil » de l'iPhone) ;
 #   - ntfy refuse qui n'a pas de compte, par Caddy et par Tailscale ; le port 8002 n'est que sur 127.0.0.1 ;
@@ -29,8 +29,10 @@ promql() { docker compose exec -T prometheus wget -qO- "http://127.0.0.1:9090/ap
 
 # ---------- Prometheus ----------
 regles=$(promql rules | python3 -I -c 'import json,sys; print(" ".join(sorted(r["name"] for g in json.load(sys.stdin)["data"]["groups"] for r in g["rules"])))' 2>/dev/null)
-[ "$regles" = "DisquePresquePlein JournalKvGoEnPanne RelanceCandidature ServiceTombe SondeAveugle SondeDetection SondeGroupesPerdus SondeLignesPerdues" ]
-verifier "les 8 règles sont chargées (trouvé : $regles)" $?
+# V1.21 : les règles attendues sont celles des fichiers du dépôt, pour que ce test survive à une alerte de plus.
+attendues=$(sed -n "s/^ *- alert: //p" prometheus/alertes.yml prometheus/sonde.yml | sort | xargs)
+[ -n "$attendues" ] && [ "$regles" = "$attendues" ]
+verifier "toutes les règles du dépôt sont chargées (trouvé : $regles)" $?
 promql alertmanagers | grep -q '"url":"http://alertmanager:9093/api/v2/alerts"'
 verifier "Prometheus voit Alertmanager" $?
 disques=$(promql 'query?query=node_filesystem_size_bytes' | python3 -I -c 'import json,sys; print(" ".join(sorted(r["metric"]["mountpoint"] for r in json.load(sys.stdin)["data"]["result"])))' 2>/dev/null)

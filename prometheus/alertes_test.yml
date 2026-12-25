@@ -19,3 +19,47 @@ tests:
             exp_annotations:
               titre: "kv-go n'enregistre plus rien"
               description: "Le journal de kv-go ne s'écrit plus depuis 1 minute : il refuse les écritures. Voir l'espace disque, puis « docker compose logs kv-go »."
+
+  - name: Racine tombée alerte après une minute, une seule fois (ServiceTombe la laisse de côté)
+    interval: 15s
+    input_series:
+      - series: 'up{job="racine",instance="racine:9153"}'
+        values: "1x3 0x1 1x8 0x30"
+      - series: 'up{job="caddy",instance="caddy:2020"}'
+        values: "1x12 0x30"
+    alert_rule_test:
+      # 1 min 15 s : pendant le raté, pas après. Sans le délai, l'alerte partirait ici.
+      - alertname: RacineTombee
+        eval_time: 1m15s
+        exp_alerts: []
+      - alertname: RacineTombee
+        eval_time: 7m
+        exp_alerts:
+          - exp_labels: {job: racine, instance: "racine:9153"}
+            exp_annotations:
+              titre: "Racine (DNS) ne répond plus"
+              description: "Si le PC est branché dessus, plus aucun site ne s'ouvre. Sur le PC : « bash scripts/debrancher.sh », puis « docker compose logs racine »."
+      - alertname: ServiceTombe
+        eval_time: 7m
+        exp_alerts:
+          - exp_labels: {job: caddy, instance: "caddy:2020"}
+            exp_annotations:
+              titre: "caddy ne répond plus"
+              description: "Prometheus n'arrive plus à lire caddy depuis 2 minutes."
+
+  - name: la liste d'attente alerte après cinq minutes, la vraie liste jamais
+    interval: 15s
+    input_series:
+      - series: 'racine_liste_domaines{job="racine",instance="racine:9153"}'
+        values: "1073043x20 1x40"
+    alert_rule_test:
+      - alertname: ListeRacineAbsente
+        eval_time: 9m
+        exp_alerts: []
+      - alertname: ListeRacineAbsente
+        eval_time: 12m
+        exp_alerts:
+          - exp_labels: {job: racine, instance: "racine:9153"}
+            exp_annotations:
+              titre: "Racine ne bloque plus rien"
+              description: "Sa liste de blocage ne contient que 1 domaine(s). Lancer « bash ~/code/racine/scripts/mettre-a-jour-liste.sh ~/.local/share/homelab/racine »."

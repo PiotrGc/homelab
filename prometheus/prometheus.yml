@@ -54,3 +54,8 @@ scrape_configs:
   - job_name: sonde
     static_configs:
       - targets: ["sonde:9102"]
+
+  # V1.21 : Racine, sur son réseau (metrics-racine). Des nombres par résultat, jamais un nom de domaine.
+  - job_name: racine
+    static_configs:
+      - targets: ["racine:9153"]

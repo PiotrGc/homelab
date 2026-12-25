@@ -32,6 +32,14 @@ mapfile -t a_secret < <(docker compose config --format json \
 #    serait encore ./secrets/… ; seul un conteneur recréé prend le chemin du coffre.
 # Deux lignes, pas un « && » : sous set -e, l'échec d'une commande au milieu d'une chaîne « && » n'arrête
 # pas le script, qui annoncerait « démarré » alors que les conteneurs lisent des zéros (relecture V1.5).
+# V1.21 : sans aucune liste, Racine refuse de démarrer, et un PC branché dessus n'aurait plus d'Internet. Une liste
+# d'attente d'un domaine qui n'existe pas la laisse répondre ; l'alerte ListeRacineAbsente réclame la vraie.
+liste="$HOME/.local/share/homelab/racine/refuses.txt"
+if [ ! -s "$liste" ]; then
+  mkdir -p "${liste%/*}"
+  echo "liste-absente.invalid" >"$liste"
+  echo "Racine n'a pas sa liste de blocage : bash ~/code/racine/scripts/mettre-a-jour-liste.sh ${liste%/*}"
+fi
 docker compose up -d --force-recreate "${a_secret[@]}"
 docker compose up -d
 echo "Homelab démarré. Services à secret recréés : ${a_secret[*]}."
