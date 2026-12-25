@@ -121,7 +121,7 @@ services:
   # celle de serveur-http et de Grafana.
   candidatures:
     <<: *durci
-    image: ghcr.io/piotrgc/candidatures:v1.8.0@sha256:ca63703478f320bc1a9ede775b0e00866cc7b14d6c702516a36d0f3f4c52b06e
+    image: ghcr.io/piotrgc/candidatures:v1.9.0@sha256:dfdaec9e06c1ce5bf49a5b79108f3711152f0bbc83e0b2955bfb6ae2548e46e3
     # Les options par défaut de l'image, avec des adresses fixes : le site n'écoute que sur web-candidatures
     # (Caddy), les métriques que sur metrics-candidatures (Prometheus), comme kv-go.
     command: ["-db", "/data/candidatures.db", "-fichiers", "/data/fichiers",
@@ -134,7 +134,7 @@ services:
       # V1.8 : la clé d'API de La bonne alternance (une seconde source de la recherche), dans le coffre.
       "-lba-cle", "/run/secrets/lba_cle",
       # V1.10 : le jeton de vigie (le tableau de bord du terminal), pour GET /api/relances. Dans le coffre.
-      "-jeton-vigie", "/run/secrets/candidatures_vigie_jeton"]
+      "-jeton-vigie", "/run/secrets/candidatures_vigie_jeton", "-suivre-mails"]
     environment:
       # Plafond souple de Go : une pièce jointe de 10 Mo est lue en mémoire. Sous la limite du conteneur.
       GOMEMLIMIT: 96MiB
