@@ -177,17 +177,32 @@ bash scripts/restaurer.sh backups/<date>       # VIDE les volumes sauvegardés (
 - La copie passe par un conteneur Alpine jetable, sans réseau et avec le seul droit utile (`DAC_READ_SEARCH` pour lire, `CHOWN`, `DAC_OVERRIDE` et `FOWNER` pour restaurer), car les fichiers des volumes appartiennent à `nobody`.
 - La restauration vérifie d'abord les empreintes : une archive abîmée est refusée avant de toucher à quoi que ce soit. Elle ne remplace jamais un `.env` ou un secret déjà présent.
 - **Depuis la V1.5**, la sauvegarde contient le coffre chiffré (`secrets/coffre.chiffre`), sans aucun secret en clair depuis le 13/12/2026, et la restauration demande le coffre déverrouillé (section 9).
-- **Une sauvegarde contient les mots de passe.** `backups/` est ignoré par Git et fermé aux autres comptes (700). Elle reste sur ce PC : pour survivre à une panne du disque, la copier ailleurs (clé USB, autre disque).
+- **Une sauvegarde contient les mots de passe.** `backups/` est ignoré par Git et fermé aux autres comptes (700). Elle reste sur ce PC : pour survivre à une panne du disque, en faire une copie chiffrée ailleurs, ci-dessous.
+
+### La copie hors du PC
+`scripts/copier-dehors.sh` chiffre une sauvegarde avec [age](https://age-encryption.org) et la pose sur une clé USB ou un disque externe, en un seul fichier `homelab-<date>.tar.age`.
+
+```sh
+sudo pacman -S --needed age
+bash scripts/sauvegarder.sh
+bash scripts/copier-dehors.sh /run/media/$USER/<clé>     # la dernière sauvegarde ; age demande la phrase de passe
+```
+
+- **La phrase de passe ne doit pas être seulement dans le coffre** : le coffre est dans la sauvegarde. La garder aussi hors du PC, avec le mot de passe maître du coffre (sur papier, par exemple). Sans elle, la copie est perdue.
+- Le script redemande la phrase, relit la copie sur la clé, la déchiffre et la compare à la sauvegarde. Si elle diffère, il la supprime.
+- Il refuse une destination sur le même disque que la sauvegarde (une clé pas montée, par exemple).
+- Il n'efface jamais les vieilles copies. Sur une clé en FAT32, un fichier ne peut pas dépasser 4 Go : la formater en exFAT ou ext4.
+- Vérifier une copie plus tard, sans rien restaurer : `age -d homelab-<date>.tar.age | tar -tf -` (une copie abîmée ou coupée donne une erreur).
 
 ## 5. Reconstruire depuis zéro
 Sur un PC neuf ou après une panne, avec une sauvegarde de la section 4. L'ordre compte : les dossiers et le tube de l'étape 5 doivent exister **avant** que Compose lance les conteneurs qui les montent.
 
-Ce que la sauvegarde **ne contient pas**, à récupérer ailleurs : le mot de passe maître du coffre et le contenu du dossier partagé (`DOSSIER_PARTAGE`).
+Ce que la sauvegarde **ne contient pas**, à récupérer ailleurs : le mot de passe maître du coffre, la phrase de passe de la copie hors du PC et le contenu du dossier partagé (`DOSSIER_PARTAGE`).
 
 ```sh
 # 1. Le dépôt, à cet endroit précis (l'étape 5 et COFFRE_FICHIER s'en servent), puis Compose, valkey et Python
 #    (les scripts lisent du JSON avec python3).
-sudo pacman -S --needed git docker-compose valkey python
+sudo pacman -S --needed git docker-compose valkey python age
 git clone https://github.com/PiotrGc/homelab ~/code/homelab && cd ~/code/homelab
 
 # 2. Docker rootless : la section 1 en entier, depuis ~/code/homelab.
@@ -198,8 +213,10 @@ git clone https://github.com/PiotrGc/coffre ~/code/coffre && less ~/code/coffre/
 echo 'export COFFRE_FICHIER=$HOME/code/homelab/secrets/coffre.chiffre' >> ~/.zshrc
 export COFFRE_FICHIER=$HOME/code/homelab/secrets/coffre.chiffre
 
-# 4. La sauvegarde, copiée depuis la clé USB ou l'autre disque, dans backups/.
-mkdir -p backups && cp -r /chemin/de/la/copie/<date> backups/
+# 4. La sauvegarde, déchiffrée depuis la clé USB ou l'autre disque dans backups/ (section 4, « La copie hors du PC »).
+#    age demande la phrase de passe. S'il affiche une erreur, ne pas continuer avec ce dossier.
+mkdir -p -m 700 backups
+age -d /run/media/$USER/<clé>/homelab-<date>.tar.age | tar -xpf - -C backups
 
 # 5. Ce que les conteneurs montent depuis le PC, et qui n'est ni dans le dépôt ni dans la sauvegarde :
 #    - les deux dossiers vides par lesquels node-exporter mesure « / » et « /home » (V1.4) ;
