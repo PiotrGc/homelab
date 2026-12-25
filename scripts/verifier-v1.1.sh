@@ -87,12 +87,13 @@ for service in serveur-http kv-go; do
 done
 
 # ---------- Prometheus lit les deux apps ----------
-# 6 cibles depuis la V1.2 (l'app Candidatures en plus), 7 depuis la V1.17 (Sonde).
-for _ in $(seq 45); do [ "$(promql 'count(up == 1)')" = "7" ] && break; sleep 1; done
+# V1.21 : le nombre attendu est celui de prometheus.yml, pour que ce test survive à une cible de plus.
+cibles=$(grep -c "job_name:" prometheus/prometheus.yml)
+for _ in $(seq 45); do [ "$(promql 'count(up == 1)')" = "$cibles" ] && break; sleep 1; done
 enligne=$(promql 'count(up == 1)')
 total=$(promql 'count(up)')
-[ "$total" = "7" ] && [ "$enligne" = "7" ]
-verifier "Prometheus : 7 cibles sur 7 en ligne (trouvé : ${enligne:-0} sur ${total:-0})" $?
+[ "$total" = "$cibles" ] && [ "$enligne" = "$cibles" ]
+verifier "Prometheus : $cibles cibles sur $cibles en ligne (trouvé : ${enligne:-0} sur ${total:-0})" $?
 for job in serveur-http kv-go; do
   [ "$(promql "up{job=\"$job\"}")" = "1" ]
   verifier "Prometheus : la cible $job est en ligne" $?
@@ -132,8 +133,9 @@ verifier "kv-go : kv_go_memory_used_bytes = used_memory de INFO ($page = $info)"
 ports=$(ss -tlnpH | grep rootlesskit | awk '{print $4}' | sort | xargs)
 # 127.0.0.1:8001 depuis la V1.2 : le site de l'app Candidatures, par Caddy.
 # Depuis la V1.4, 8002 : ntfy.
-[ "$ports" = "127.0.0.1:6380 127.0.0.1:8000 127.0.0.1:8001 127.0.0.1:8002" ]
-verifier "ports de Docker : 127.0.0.1:6380, 8000, 8001 et 8002 seulement (trouvés : $ports)" $?
+# Depuis la V1.21, 5300 : Racine, le résolveur DNS.
+[ "$ports" = "127.0.0.1:5300 127.0.0.1:6380 127.0.0.1:8000 127.0.0.1:8001 127.0.0.1:8002" ]
+verifier "ports de Docker : 127.0.0.1:5300, 6380, 8000, 8001 et 8002 seulement (trouvés : $ports)" $?
 for port in 9101 9121; do
   curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/metrics"
   [ $? = 7 ]

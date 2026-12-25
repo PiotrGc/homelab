@@ -75,7 +75,8 @@ verifier "IP Tailscale : 22, 80, 2019, 2020, 3000, 6380, 8000, 8080, 9090, 9100,
 
 # 5. Rien n'écoute sur le Wi-Fi : chaque port ouvert du PC est soit sur 127.0.0.1 / ::1, soit sur l'interface de
 #    Tailscale. Un port sur 0.0.0.0, [::] ou l'IP du Wi-Fi serait visible pour tout le réseau local.
-exposes=$(ss -tlnH | awk '{print $4}' | grep -vE '^(127\.0\.0\.1|\[::1\]):|%tailscale0:' | xargs)
+# V1.21 : systemd-resolved, quand le PC est branché sur Racine, écoute sur 127.0.0.53%lo et 127.0.0.54 : toujours le PC seul.
+exposes=$(ss -tlnH | awk '{print $4}' | grep -vE '^(127\.0\.0\.[0-9]+(%lo)?|\[::1\]):|%tailscale0:' | xargs)
 [ -z "$exposes" ]
 verifier "aucun port en écoute sur le Wi-Fi ni sur toutes les interfaces (trouvés : ${exposes:-aucun})" $?
 # V1.14 : après une mise à jour du noyau sans redémarrage, ses modules ont disparu et ss n'affiche plus

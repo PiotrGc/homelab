@@ -12,13 +12,14 @@ echecs=0
 
 # Chaque scripts/verifier-v*.sh est rangé dans une de ces trois listes, après l'avoir LU : son numéro ne dit pas
 # s'il a un effet. Format : « version [option] », et pour avec_effets « |ce qu'il fait ».
-sans_effet=(0.0 0.6 1.3 1.5 1.7 1.8 1.10 "1.11 --deploye" 1.12 1.17 1.18)
+sans_effet=(0.0 0.6 1.3 1.5 1.7 1.8 1.10 "1.11 --deploye" 1.12 1.17 1.18 1.21)
 avec_effets=(
   "0.5|arrête puis relance serveur-http, essaie un mauvais mot de passe dans Grafana"
   "1.1|écrit puis supprime une clé dans kv-go"
   "1.2|crée puis supprime une candidature fictive, et lance une sauvegarde (services arrêtés quelques secondes)"
   "1.4|envoie une alerte d'essai sur le téléphone"
   "1.5 --deploye|tue Grafana, qui doit redémarrer seul"
+  "1.21 --panne|arrête Racine environ 2 min (Internet coupe si le PC est branché dessus) : une alerte arrive sur le téléphone"
   "1.17 --attaque|simule une attaque par Caddy : une alerte de Sonde arrive sur le téléphone"
 )
 perimes=(0.3 0.4) # d'avant Caddy et les ports 8001 et 8002 : ils échouent toujours

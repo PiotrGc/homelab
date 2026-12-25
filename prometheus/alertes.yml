@@ -5,8 +5,9 @@ groups:
   - name: homelab
     rules:
       # Une cible que Prometheus n'arrive plus à lire : le service est tombé (ou ses métriques).
+      # Sauf Racine, qui a son alerte à elle, plus bas : une panne, une seule notification.
       - alert: ServiceTombe
-        expr: up == 0
+        expr: up{job!="racine"} == 0
         for: 2m
         annotations:
           titre: "{{ $labels.job }} ne répond plus"
@@ -28,6 +29,23 @@ groups:
         annotations:
           titre: "kv-go n'enregistre plus rien"
           description: "Le journal de kv-go ne s'écrit plus depuis 1 minute : il refuse les écritures. Voir l'espace disque, puis « docker compose logs kv-go »."
+
+      # V1.21 : si le PC est branché sur Racine, plus aucun site ne s'ouvre. L'alerte donne donc la commande de secours.
+      - alert: RacineTombee
+        expr: up{job="racine"} == 0
+        for: 1m
+        annotations:
+          titre: "Racine (DNS) ne répond plus"
+          description: "Si le PC est branché dessus, plus aucun site ne s'ouvre. Sur le PC : « bash scripts/debrancher.sh », puis « docker compose logs racine »."
+
+      # Racine tourne sans la vraie liste (plus d'un million de domaines) : elle répond, mais ne bloque presque rien.
+      # Sans elle, demarrer.sh lui donne une liste d'attente d'un seul domaine : vide, Racine refuserait de démarrer.
+      - alert: ListeRacineAbsente
+        expr: racine_liste_domaines < 100000
+        for: 5m
+        annotations:
+          titre: "Racine ne bloque plus rien"
+          description: "Sa liste de blocage ne contient que {{ $value }} domaine(s). Lancer « bash ~/code/racine/scripts/mettre-a-jour-liste.sh ~/.local/share/homelab/racine »."
 
       # Les candidatures à relancer (l'app Candidatures, v1.2). Seulement de 9 h à 21 h, heure de Paris en hiver
       # (hour() est en UTC) : l'alerte s'éteint le soir et revient le lendemain matin, une notification par jour.
