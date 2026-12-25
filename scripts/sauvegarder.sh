@@ -6,7 +6,8 @@
 # Arrête kv-go, Prometheus et Grafana pendant la copie (quelques secondes) : une base copiée pendant qu'elle
 # écrit peut être incohérente. Il relance ensuite ceux qui tournaient. Ne touche à rien d'autre.
 # Attention : une sauvegarde contient les mots de passe. backups/ est ignoré par Git et fermé aux autres
-# comptes (700). Elle reste sur ce PC : une copie ailleurs (clé USB, autre disque) est à faire à la main.
+# comptes (700). Elle reste sur ce PC : scripts/copier-dehors.sh en fait une copie
+# chiffrée ailleurs (clé USB, autre disque).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
