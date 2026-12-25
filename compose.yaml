@@ -274,7 +274,7 @@ services:
   # comptes : ntfy_env dans le coffre (créés par scripts/creer-ntfy.sh). Ses messages vivent 12 h en mémoire.
   ntfy:
     <<: *durci
-    image: binwiederhier/ntfy:v2.38.3@sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51
+    image: binwiederhier/ntfy:v2.39.0@sha256:0d9454429e6ae94723076da75068319e9ad6a9a0d1a4cf73004ba9f21a48e16d
     # V1.11 : ses comptes et le jeton d'Alertmanager (ntfy_env du coffre) sont lus au démarrage dans un secret.
     # En V1.5, un env_file : Compose les recopiait dans la config du conteneur, SUR LE DISQUE (config.v2.json,
     # docker inspect), jeton en clair. ntfy attend donc scripts/demarrer.sh au boot, comme Alertmanager.
