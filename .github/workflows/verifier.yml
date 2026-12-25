@@ -1,0 +1,50 @@
+# V1.24 : vérifie le dépôt à chaque push, sans rien déployer et sans aucun secret : les scripts, compose.yaml, et la config de
+# Caddy, de Prometheus et d'Alertmanager, avec les images mêmes de compose.yaml. Le homelab qui tourne, lui, se vérifie sur
+# le PC : scripts/verifier-tout.sh.
+name: vérifier
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scripts (syntaxe et shellcheck)
+        # SC2319 : « verifier … $? » lit exprès le résultat du test juste avant. SC1090 : verifier-v1.1.sh a une fonction
+        # nommée « source ». SC2038 : les noms des secrets n'ont jamais d'espace.
+        run: |
+          for f in scripts/*.sh; do bash -n "$f" || exit 1; done
+          shellcheck -S warning -e SC2319,SC1090,SC2038 scripts/*.sh
+          python3 -I -c 'import ast, pathlib; [ast.parse(p.read_text()) for p in pathlib.Path("scripts").glob("*.py")]'
+      - name: Tableaux de Grafana (JSON valide)
+        run: for f in grafana/dashboards/*.json; do python3 -I -m json.tool "$f" >/dev/null || exit 1; done
+      - name: compose.yaml, chaque image épinglée par digest
+        env:
+          # Des valeurs d'essai : les vraies sont dans .env, sur le PC.
+          XDG_RUNTIME_DIR: /tmp/essai
+          DOSSIER_PARTAGE: /tmp/essai
+          GRAFANA_ROOT_URL: https://exemple.invalid/grafana/
+          GMAIL_ADRESSE: essai@exemple.invalid
+          NTFY_BASE_URL: https://exemple.invalid:8444
+        run: |
+          docker compose config --quiet
+          if grep -E '^ *image:' compose.yaml | grep -vE '@sha256:[0-9a-f]{64}$'; then echo "Image sans digest."; exit 1; fi
+      - name: Caddy, Prometheus (et le test de ses alertes), Alertmanager
+        run: |
+          image() { sed -n "s|^ *image: \\($1:.*\\)\$|\\1|p" compose.yaml; }
+          docker run --rm --network none --tmpfs /journal -v "$PWD/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            "$(image caddy)" caddy validate --config /etc/caddy/Caddyfile
+          prometheus=$(image prom/prometheus)
+          docker run --rm --network none -v "$PWD/prometheus:/etc/prometheus:ro" --entrypoint promtool "$prometheus" \
+            check config /etc/prometheus/prometheus.yml
+          docker run --rm --network none -v "$PWD/prometheus:/alertes:ro" -w /alertes --entrypoint promtool "$prometheus" \
+            test rules alertes_test.yml
+          docker run --rm --network none -v "$PWD/alertmanager:/config:ro" --entrypoint amtool "$(image prom/alertmanager)" \
+            check-config /config/alertmanager.yml

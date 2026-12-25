@@ -69,6 +69,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.21** : [Racine](https://github.com/PiotrGc/racine) v0.7.0, mon résolveur DNS filtrant, sur `127.0.0.1:5300`, avec ses alertes, son tableau et son journal en mémoire (section 11) ; `scripts/brancher.sh` et `scripts/debrancher.sh` sont prêts, **le PC n'est pas encore branché dessus** ; les vérificateurs v0.5, v1.1 et v1.4 lisent les cibles et les règles attendues dans les fichiers du dépôt
 - [x] **V1.22** : Sonde v1.1.0 lit le journal de Racine : une fuite de données cachée dans des questions DNS fait sonner le téléphone (`verifier-v1.22.sh`)
 - [x] **V1.23** : l'app Candidatures v1.10.0 : le texte d'une réponse s'affiche sur la fiche, lu dans Gmail à l'ouverture et jamais gardé (la v1.9.0, entre-temps, avait apporté le suivi automatique des mails)
+- [x] **V1.24** : maintenance : GitHub Actions vérifie à chaque push les scripts, `compose.yaml`, la config de Caddy, de Prometheus et d'Alertmanager, et le test des alertes (`.github/workflows/verifier.yml`) ; `verifier-v1.2.sh` encode le mot de passe avant de l'envoyer
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -101,7 +102,7 @@ bash scripts/verifier-v0.0.sh
 ```
 
 ## 2. Lancer les services
-`compose.yaml` lance Caddy, serveur-http, kv-go, Prometheus, node-exporter et Grafana, tous durcis. Seuls Caddy et kv-go ont un port, publié sur `127.0.0.1` ; les autres ne sont joignables que par Caddy ou entre eux.
+`compose.yaml` lance les 11 services, tous durcis. Seuls Caddy, kv-go et Racine (V1.21) ont un port, publié sur `127.0.0.1` ; les autres ne sont joignables que par Caddy ou entre eux.
 
 ```sh
 # Compose, et valkey pour son client valkey-cli (le service valkey reste éteint).
@@ -352,7 +353,7 @@ Depuis la V1.5, les mots de passe ne sont plus lus en clair dans `secrets/`. Ils
 ```sh
 bash scripts/demarrer.sh        # je tape le mot de passe du coffre
 ```
-Au boot, Docker relance seul Caddy, kv-go, Prometheus et node-exporter. **serveur-http, l'app Candidatures, Alertmanager, ntfy (depuis la V1.11) et Grafana attendent**, arrêtés : leur secret n'existe pas encore (essai V1.5 : `docker restart` refuse, « no such file or directory », et le conteneur reste arrêté ; confirmé après de vrais redémarrages du PC, le 25/12/2026). Pendant ce temps, **aucune alerte ne part** (Alertmanager est arrêté). `demarrer.sh` déverrouille le coffre, recrée ces cinq services (`--force-recreate`, voir plus bas), puis lance le reste.
+Au boot, Docker relance seul Caddy, kv-go, Prometheus, node-exporter, Sonde et Racine. **serveur-http, l'app Candidatures, Alertmanager, ntfy (depuis la V1.11) et Grafana attendent**, arrêtés : leur secret n'existe pas encore (essai V1.5 : `docker restart` refuse, « no such file or directory », et le conteneur reste arrêté ; confirmé après de vrais redémarrages du PC, le 25/12/2026). Pendant ce temps, **aucune alerte ne part** (Alertmanager est arrêté). `demarrer.sh` déverrouille le coffre, recrée ces cinq services (`--force-recreate`, voir plus bas), puis lance le reste.
 
 ### La migration (une fois)
 ```sh
