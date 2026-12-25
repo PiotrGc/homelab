@@ -152,21 +152,24 @@ services:
     mem_limit: 128m
     memswap_limit: 128m
 
-  # V1.17 : Sonde (https://github.com/PiotrGc/sonde), mon mini-SIEM. Il lit le journal d'accès de Caddy et le journal
-  # système, y cherche des comportements suspects (règles Sigma, ATT&CK), et compte ses détections pour Prometheus, qui
-  # alerte. En lecture seule : il n'agit jamais, et n'a aucune sortie.
+  # V1.17 : Sonde (https://github.com/PiotrGc/sonde), mon mini-SIEM. Il lit le journal d'accès de Caddy, le journal
+  # système et, depuis la V1.22, celui de Racine (les questions DNS), y cherche des comportements suspects (règles Sigma,
+  # ATT&CK), et compte ses détections pour Prometheus, qui alerte. En lecture seule : il n'agit jamais, et n'a aucune sortie.
   sonde:
     <<: *durci
-    image: ghcr.io/piotrgc/sonde:v1.0.0@sha256:35096cc7d5e635ffef9edc06dafcd19b8685f6fdefbbbb71e4e97f66c8f61256
-    command: ["-caddy", "/journaux/caddy/acces.log", "-journald", "/journaux/systeme/journald", "-suivre",
-      "-regles", "/regles", "-metriques", "10.213.47.2:9102"]
+    image: ghcr.io/piotrgc/sonde:v1.1.0@sha256:602358ef65572fc9140cc124a611158b9a32f3d71c1ec64d4c26fba58c6f9731
+    command: ["-caddy", "/journaux/caddy/acces.log", "-journald", "/journaux/systeme/journald",
+      "-racine", "/journaux/racine/racine.log", "-suivre", "-regles", "/regles", "-metriques", "10.213.47.2:9102"]
     volumes:
       - "journal-caddy:/journaux/caddy:ro"
       # Un tube nommé, rempli par journalctl sur le PC (systemd/sonde-journal.service) : en Docker rootless, aucun
       # compte du conteneur n'a le droit de lire /var/log/journal.
       - "${XDG_RUNTIME_DIR:?absente, ouvrir une session systemd}/sonde:/journaux/systeme:ro"
-    # Caddy crée le fichier du journal en démarrant : avant lui, Sonde s'arrêterait en erreur.
-    depends_on: [caddy]
+      # Le volume entier, pas le fichier : à la rotation, un fichier monté seul resterait l'ancien. Le journal n'est
+      # lisible que par nobody (0600), le compte de Sonde.
+      - "journal-racine:/journaux/racine:ro"
+    # Caddy et Racine créent leur journal en démarrant : avant eux, Sonde s'arrête en erreur, et « restart » la relance.
+    depends_on: [caddy, racine]
     networks:
       metrics-sonde:
         ipv4_address: 10.213.47.2
@@ -493,8 +496,8 @@ volumes:
       type: tmpfs
       device: tmpfs
       o: "uid=65534,gid=65534,mode=0750,size=64m"
-  # V1.21 : le journal de Racine, que Sonde lira. C'est la liste des sites que je visite : en mémoire comme le
-  # précédent, jamais sur le disque. Racine garde deux fichiers de 10 Mo au plus.
+  # V1.21 : le journal de Racine, que Sonde lit depuis la V1.22. C'est la liste des sites que je visite : en mémoire
+  # comme le précédent, jamais sur le disque. Racine garde deux fichiers de 10 Mo au plus.
   journal-racine:
     driver: local
     driver_opts:

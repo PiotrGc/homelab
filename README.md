@@ -67,6 +67,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.19** : maintenance : ntfy v2.39.0, version de sécurité (un modèle de message pouvait faire tomber le serveur ; Go 1.27.5) ; aucun réglage à changer (`verifier-tout.sh` : 0 échec le 25/12/2026)
 - [x] **V1.20** : maintenance : Grafana 13.3.4 et Prometheus v3.17.0, versions de sécurité ; Grafana n'essaie plus de télécharger des plugins au démarrage ; `verifier-v1.11.sh` lit toutes les versions dans `compose.yaml` ; `verifier-v1.2.sh`, `verifier-v1.4.sh` et `verifier-v1.8.sh` ne passent plus de secret en argument d'une commande ; `restaurer.sh` montre l'erreur de Compose au lieu de s'arrêter sans rien dire (déployée le 25/12/2026)
 - [x] **V1.21** : [Racine](https://github.com/PiotrGc/racine) v0.7.0, mon résolveur DNS filtrant, sur `127.0.0.1:5300`, avec ses alertes, son tableau et son journal en mémoire (section 11) ; `scripts/brancher.sh` et `scripts/debrancher.sh` sont prêts, **le PC n'est pas encore branché dessus** ; les vérificateurs v0.5, v1.1 et v1.4 lisent les cibles et les règles attendues dans les fichiers du dépôt
+- [x] **V1.22** : Sonde v1.1.0 lit le journal de Racine : une fuite de données cachée dans des questions DNS fait sonner le téléphone (`verifier-v1.22.sh`)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -390,12 +391,13 @@ bash scripts/demarrer.sh                  # dépose les secrets, démarre ; recr
 `scripts/creer-jeton-vigie.sh` (appelé par `demarrer.sh` quand Grafana refuse le jeton, ou à la main) se connecte à Grafana en admin, réutilise ou crée le compte de service `vigie` (rôle Viewer), révoque ses anciens jetons, en crée un, et le range dans le coffre sous `grafana_vigie_jeton`. Le jeton n'est jamais affiché ni écrit sur le disque. Il redemande le mot de passe du coffre une fois, et le vérifie avant de toucher aux jetons. Utile après tout volume Grafana recréé (`restaurer.sh`, un vérificateur qui l'efface).
 
 ## 10. Sonde, la détection d'attaques (V1.17)
-[Sonde](https://github.com/PiotrGc/sonde) lit deux journaux, y applique des règles au format Sigma (taguées ATT&CK), et compte ses détections pour Prometheus, qui alerte par ntfy. Le tableau « Sonde » est dans Grafana. Il est en lecture seule : il n'agit jamais.
+[Sonde](https://github.com/PiotrGc/sonde) lit trois journaux, y applique des règles au format Sigma (taguées ATT&CK), et compte ses détections pour Prometheus, qui alerte par ntfy. Le tableau « Sonde » est dans Grafana. Il est en lecture seule : il n'agit jamais.
 
 | Journal | Comment il arrive |
 |---|---|
 | accès de Caddy | un fichier dans le volume `journal-caddy`, **en mémoire** (tmpfs, 64 Mo, trois fichiers de 10 Mo au plus) |
 | journal système | un tube nommé, `$XDG_RUNTIME_DIR/sonde/journald`, rempli par `journalctl` sur le PC |
+| questions DNS de Racine (V1.22) | le volume `journal-racine`, **en mémoire** (section 11) |
 
 En Docker rootless, aucun compte d'un conteneur n'a le droit de lire `/var/log/journal`. `journalctl` tourne donc dans ma session, par un petit service à installer une fois, sans sudo :
 ```sh
@@ -403,10 +405,13 @@ systemctl --user enable --now ~/code/homelab/systemd/sonde-journal.service
 docker compose up -d
 bash scripts/verifier-v1.17.sh             # ne modifie rien
 bash scripts/verifier-v1.17.sh --attaque   # une fausse attaque : l'alerte arrive sur le téléphone
+bash scripts/verifier-v1.22.sh --tunnel    # une fausse fuite de données par DNS : pareil
 ```
 Voir ce qui a été détecté, avec l'adresse et la page : `docker compose logs sonde`.
 
 - **Si `sonde-journal` s'arrête**, Sonde ne voit plus le système : l'alerte « Sonde ne voit plus journald » part au bout de 2 minutes.
+- **Un tunnel DNS** (V1.22) : 20 longs noms différents sous un même domaine en 5 minutes, comme un programme qui sort un fichier par morceaux. Le nom qui déclenche va dans la sortie de Sonde, donc sur le disque (`docker compose logs`) ; les autres noms, jamais. Tant que le PC n'est pas branché sur Racine, Sonde n'y voit que les essais.
+- **Si Racine s'arrête**, Sonde continue et l'attend. L'alerte `RacineTombee` prévient, pas `SondeAveugle` : le fichier est toujours là.
 - **Mes propres gestes alertent aussi** : `sudo -s` ou trois mots de passe faux envoient une notification. C'est voulu.
 - **`prometheus/sonde.yml` et `grafana/dashboards/sonde.json`** sont recopiés du dépôt de Sonde : les recopier à chaque nouvelle version.
 - **Pas surveillé** : les accès à ntfy (port 8444). Son client peut mettre son mot de passe dans l'adresse (`?auth=`), qui finirait dans le journal.
@@ -435,7 +440,7 @@ bash scripts/debrancher.sh             # rend le DNS de la box, même sans Inter
 - **Racine arrêtée = plus de DNS.** C'est voulu : aucune question ne part ailleurs en silence. L'alerte part au bout d'une minute et donne la commande de retour.
 - **Les conteneurs ne passent pas par Racine** : Docker leur donne le DNS de la box, car `systemd-resolved` ne sait pas leur transmettre un serveur sur un autre port que 53.
 - **Sans la liste, Racine refuse de démarrer.** `demarrer.sh` lui en donne alors une d'attente, d'un seul domaine : elle répond, et l'alerte « Racine ne bloque plus rien » réclame la vraie.
-- **Son journal est mon historique de navigation** : il vit dans le volume `journal-racine`, en mémoire (32 Mo, deux fichiers de 10 Mo au plus), et un redémarrage du PC l'efface. Sonde le lira plus tard.
+- **Son journal est mon historique de navigation** : il vit dans le volume `journal-racine`, en mémoire (32 Mo, deux fichiers de 10 Mo au plus), et un redémarrage du PC l'efface. Sonde le lit (section 10).
 - **Contre les fausses réponses**, Racine tire au hasard l'identifiant et le port source de chaque question. En Docker rootless, le paquet ressort par une autre socket : `scripts/port-source.py` mesure que son port reste imprévisible, et `verifier-v1.21.sh` le refait à chaque passage.
 
 ## Architecture
@@ -462,7 +467,7 @@ flowchart LR
     pc["le PC (pas encore branché)"] -. "127.0.0.1:5300" .-> racine["Racine"]
     racine -- "sortie-racine" --> dns["serveurs DNS, depuis la racine"]
     prom -- "metrics-racine :9153" --> racine
-    racine --- jrac[("journal-racine (mémoire)")]
+    racine -. "journal-racine (mémoire)" .-> sonde
     prom -- "alertes" --> am["Alertmanager"]
     am -- "notifications" --> ntfy["ntfy"]
     serve -- ":8444 → 127.0.0.1:8002" --> caddy
@@ -510,5 +515,6 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Les messages de ntfy vivent en mémoire** (12 h) : un redémarrage les efface. Les notifications déjà reçues restent sur le téléphone.
 - **Le coffre de secrets** (V1.5) a ses propres limites : un redémarrage du PC qui demande mon mot de passe, `coffre verrouiller` à éviter pendant que le homelab tourne (section 9).
 - **Racine ne vérifie pas les signatures DNSSEC**, et ne parle aux serveurs qu'en IPv4. Une app qui a son propre DNS chiffré, comme certains navigateurs, passe à côté d'elle.
+- **Racine voit tout venir de la même adresse**, celle de Docker (`10.213.48.128`) : le port publié cache le vrai client. Sans gravité tant que seul le PC l'interroge, mais la règle « rafale de domaines bloqués », qui compte par client, compte donc tout le PC ensemble.
 - **La liste de Racine n'est pas mise à jour toute seule** : relancer le script de la section 11 de temps en temps.
 - **Pas de métriques par conteneur** (cAdvisor) : il lui faudrait le socket de Docker, et souvent `privileged`.

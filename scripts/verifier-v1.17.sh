@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests de passage de la V1.17 : Sonde (mon mini-SIEM) dans le homelab.
-#   bash scripts/verifier-v1.17.sh             ne modifie rien : le conteneur, son réseau, ses deux journaux, Grafana ;
+#   bash scripts/verifier-v1.17.sh             ne modifie rien : le conteneur, son réseau, ses journaux, Grafana ;
 #   bash scripts/verifier-v1.17.sh --attaque   en plus, une fausse attaque par Caddy (/.env, puis 12 essais de mot de passe
 #                                              sur Grafana, sans compte) : la vraie alerte arrive sur le téléphone.
 # À lancer sous Arch, sans sudo, après scripts/demarrer.sh. Le code de sortie est le nombre d'échecs.
@@ -40,15 +40,16 @@ reseaux=$(docker inspect --format '{{range $nom, $_ := .NetworkSettings.Networks
   && [ -z "$(docker port homelab-sonde-1)" ]
 verifier "Sonde n'est que sur metrics-sonde, sans sortie ni port publié (trouvé : $reseaux)" $?
 montages=$(docker inspect --format '{{range .Mounts}}{{.Destination}}={{.RW}} {{end}}' homelab-sonde-1 2>/dev/null | xargs -n1 | sort | xargs)
-[ "$montages" = "/journaux/caddy=false /journaux/systeme=false" ]
-verifier "Elle ne voit que ses deux journaux, en lecture seule (trouvé : $montages)" $?
+# Depuis la V1.22, /journaux/racine : les questions DNS (verifier-v1.22.sh).
+[ "$montages" = "/journaux/caddy=false /journaux/racine=false /journaux/systeme=false" ]
+verifier "Elle ne voit que ses trois journaux, en lecture seule (trouvé : $montages)" $?
 
-# ---------- Ses deux journaux ----------
+# ---------- Ses journaux ----------
 [ "$(systemctl --user is-active sonde-journal)" = active ] && [ "$(systemctl --user is-enabled sonde-journal)" != disabled ]
 verifier "Le service sonde-journal tourne, et repartira au boot" $?
 contenu=$(page)
-[ "$(grep -c '^sonde_source_ouverte{.*} 1$' <<<"$contenu")" = 2 ]
-verifier "Sonde reçoit le journal de Caddy et celui du système" $?
+[ "$(grep -c '^sonde_source_ouverte{.*} 1$' <<<"$contenu")" = 3 ]
+verifier "Sonde reçoit le journal de Caddy, celui du système et celui de Racine" $?
 lignes() { page | sed -n "s/^sonde_lignes_total{source=\"$1\",resultat=\"lue\"} //p"; }
 avant=$(lignes caddy)
 curl -s -o /dev/null http://127.0.0.1:8001/connexion
