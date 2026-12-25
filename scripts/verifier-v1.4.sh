@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests de passage de la V1.4 : les alertes du homelab sur mon téléphone (Prometheus → Alertmanager → ntfy).
-#   - Prometheus a ses 3 règles et voit Alertmanager ; il lit les deux disques (/ et /home) et le nombre de
+#   - Prometheus a ses 8 règles (4 du homelab, 4 de Sonde) et voit Alertmanager ; il lit les deux disques et le nombre de
 #     candidatures à relancer (app v1.2.0) ;
 #   - Alertmanager n'a aucune sortie ; ntfy n'en a qu'une, à lui seul (le « réveil » de l'iPhone) ;
 #   - ntfy refuse qui n'a pas de compte, par Caddy et par Tailscale ; le port 8002 n'est que sur 127.0.0.1 ;
@@ -93,7 +93,8 @@ echo "       (alerte d'essai envoyée : elle arrive en 30 s environ, aussi sur l
 recu=1
 for _ in $(seq 12); do
   sleep 5
-  if curl -s --max-time 5 -H "Authorization: Bearer $jeton" 'http://127.0.0.1:8002/homelab/json?poll=1&since=2m' | grep -q '"title":"Essai du homelab"'; then
+  # -K - : le jeton passe par l'entrée standard, jamais dans la liste des processus.
+  if printf 'header = "Authorization: Bearer %s"\n' "$jeton" | curl -s --max-time 5 -K - 'http://127.0.0.1:8002/homelab/json?poll=1&since=2m' | grep -q '"title":"Essai du homelab"'; then
     recu=0
     break
   fi

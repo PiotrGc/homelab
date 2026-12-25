@@ -124,8 +124,8 @@ curl -s -D "$tmp/entetes" -o /dev/null --max-time 10 "https://$hote:8443/connexi
 grep -qi "^content-security-policy: default-src 'none'" "$tmp/entetes" && grep -q '^HTTP/[0-9.]* 200' "$tmp/entetes"
 verifier "https://<pc>.ts.net:8443/ : l'app, en HTTPS avec un certificat valide" $?
 tsite="https://$hote:8443"
-[ "$(connecter "$tsite")" = "303" ] && grep -qi 'set-cookie: __Host-session' <(curl -s -D - -o /dev/null --max-time 10 -H "Origin: $tsite" \
-  --data-urlencode "mot_de_passe=$(cat "$coffre"/candidatures_password)" "$tsite/connexion")
+[ "$(connecter "$tsite")" = "303" ] && grep -qi 'set-cookie: __Host-session' <(printf 'mot_de_passe=%s' "$(cat "$coffre"/candidatures_password)" \
+  | curl -s -D - -o /dev/null --max-time 10 -H "Origin: $tsite" --data-binary @- "$tsite/connexion")
 verifier "par Tailscale : connexion, cookie __Host-session posé" $?
 # L'origine de Grafana (443) ne mène jamais à l'app : /connexion, /export.json y sont des pages de serveur-http.
 for chemin in /connexion /export.json /candidatures; do
