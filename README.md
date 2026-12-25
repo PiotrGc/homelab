@@ -176,7 +176,22 @@ bash scripts/restaurer.sh backups/<date>       # VIDE les volumes sauvegardés (
 - La copie passe par un conteneur Alpine jetable, sans réseau et avec le seul droit utile (`DAC_READ_SEARCH` pour lire, `CHOWN`, `DAC_OVERRIDE` et `FOWNER` pour restaurer), car les fichiers des volumes appartiennent à `nobody`.
 - La restauration vérifie d'abord les empreintes : une archive abîmée est refusée avant de toucher à quoi que ce soit. Elle ne remplace jamais un `.env` ou un secret déjà présent.
 - **Depuis la V1.5**, la sauvegarde contient le coffre chiffré (`secrets/coffre.chiffre`), sans aucun secret en clair depuis le 13/12/2026, et la restauration demande le coffre déverrouillé (section 9).
-- **Une sauvegarde contient les mots de passe.** `backups/` est ignoré par Git et fermé aux autres comptes (700). Elle reste sur ce PC : pour survivre à une panne du disque, la copier ailleurs (clé USB, autre disque).
+- **Une sauvegarde contient les mots de passe.** `backups/` est ignoré par Git et fermé aux autres comptes (700). Elle reste sur ce PC : pour survivre à une panne du disque, en faire une copie chiffrée ailleurs, ci-dessous.
+
+### La copie hors du PC
+`scripts/copier-dehors.sh` chiffre une sauvegarde avec [age](https://age-encryption.org) et la pose sur une clé USB ou un disque externe, en un seul fichier `homelab-<date>.tar.age`.
+
+```sh
+sudo pacman -S --needed age
+bash scripts/sauvegarder.sh
+bash scripts/copier-dehors.sh /run/media/$USER/<clé>     # la dernière sauvegarde ; age demande la phrase de passe
+```
+
+- **La phrase de passe ne doit pas être seulement dans le coffre** : le coffre est dans la sauvegarde. La garder aussi hors du PC, avec le mot de passe maître du coffre (sur papier, par exemple). Sans elle, la copie est perdue.
+- Le script redemande la phrase, relit la copie sur la clé, la déchiffre et la compare à la sauvegarde. Si elle diffère, il la supprime.
+- Il refuse une destination sur le même disque que la sauvegarde (une clé pas montée, par exemple).
+- Il n'efface jamais les vieilles copies. Sur une clé en FAT32, un fichier ne peut pas dépasser 4 Go : la formater en exFAT ou ext4.
+- Vérifier une copie plus tard, sans rien restaurer : `age -d homelab-<date>.tar.age | tar -tf -` (une copie abîmée ou coupée donne une erreur).
 
 ## 5. Reconstruire depuis zéro
 Sur un PC neuf ou après une panne, avec une sauvegarde de la section 4 :
@@ -185,10 +200,12 @@ Sur un PC neuf ou après une panne, avec une sauvegarde de la section 4 :
 # 1. Docker rootless : la section 1 en entier.
 # 2. Le dépôt, puis Compose et valkey.
 git clone https://github.com/PiotrGc/homelab ~/code/homelab && cd ~/code/homelab
-sudo pacman -S --needed docker-compose valkey
+sudo pacman -S --needed docker-compose valkey age
 
-# 3. La sauvegarde, copiée depuis la clé USB ou l'autre disque, dans backups/.
-mkdir -p backups && cp -r /chemin/de/la/copie/<date> backups/
+# 3. La sauvegarde, déchiffrée depuis la clé USB ou l'autre disque dans backups/ (section 4, « La copie hors du PC »).
+#    age demande la phrase de passe. S'il affiche une erreur, ne pas continuer avec ce dossier.
+mkdir -p -m 700 backups
+age -d /run/media/$USER/<clé>/homelab-<date>.tar.age | tar -xpf - -C backups
 
 # 4. La restauration. Ensuite, si le dossier partagé n'est plus au même endroit, ou si le PC a un autre nom
 #    sur Tailscale : corriger DOSSIER_PARTAGE ou GRAFANA_ROOT_URL dans .env, puis « docker compose up -d ».
