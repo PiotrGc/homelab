@@ -53,7 +53,8 @@ done
 # 3. Les conteneurs et les volumes sont créés sans être lancés (« --no-start ») : Compose crée les volumes
 #    avec ses étiquettes, et les services qui écrivent dedans restent arrêtés pendant la copie.
 projet=$(docker compose config | sed -n '1s/^name: //p')
-docker compose up --no-start >/dev/null 2>&1
+# Le détail n'est montré que si Compose échoue : sans lui, set -e arrêtait le script sans rien dire.
+sortie=$(docker compose up --no-start 2>&1) || { echo "$sortie" >&2; echo "Compose a échoué : volumes non touchés." >&2; exit 1; }
 docker compose --progress quiet stop "${SERVICES[@]}"
 
 for v in "${VOLUMES[@]}"; do

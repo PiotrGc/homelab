@@ -24,7 +24,8 @@ verifier "l'app reçoit -lba-cle /run/secrets/lba_cle" $?
 coffre="${XDG_RUNTIME_DIR:-/absent}/coffre"
 [ "$(stat -c '%a' "$coffre/lba_cle" 2>/dev/null)" = "644" ] && [ -s "$coffre/lba_cle" ]
 verifier "la clé est dans le coffre déverrouillé, lisible par nobody (644)" $?
-[ ! -e secrets/lba_cle ] && ! git grep -q -F "$(cat "$coffre/lba_cle" 2>/dev/null || echo absente)" -- . 2>/dev/null
+# -f : git lit la clé dans le fichier, elle n'est jamais un argument. Fichier absent ou vide : échec, pas un faux OK.
+[ ! -e secrets/lba_cle ] && [ -s "$coffre/lba_cle" ] && ! git grep -q -F -f "$coffre/lba_cle" -- . 2>/dev/null
 verifier "la clé n'est plus en clair dans secrets/, ni dans aucun fichier suivi par Git" $?
 
 image_prom=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q prometheus)" 2>/dev/null)

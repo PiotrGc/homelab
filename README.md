@@ -62,7 +62,8 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.16** : l'app Candidatures v1.7.2 (la recherche de pistes repropose la page qui n'a pas été finie) ; `verifier-tout.sh --avec-effets` : 14 vérificateurs, 0 échec le 24/12/2026
 - [x] **V1.17** : [Sonde](https://github.com/PiotrGc/sonde), mon mini-SIEM : il lit le journal d'accès de Caddy et le journal système, et une attaque fait sonner le téléphone (section 10) ; Caddy voit la vraie adresse des clients de Tailscale
 - [x] **V1.18** : l'app Candidatures v1.8.0, installable sur l'iPhone et le PC ; kv-go v1.4, dont le journal en panne se voit dans Prometheus et alerte (`JournalKvGoEnPanne`) ; Sonde v1.0.0 (`verifier-v1.18.sh`)
-- [ ] **V1.19** : maintenance : ntfy v2.39.0, version de sécurité (un modèle de message pouvait faire tomber le serveur ; Go 1.27.5) ; aucun réglage à changer (à déployer)
+- [x] **V1.19** : maintenance : ntfy v2.39.0, version de sécurité (un modèle de message pouvait faire tomber le serveur ; Go 1.27.5) ; aucun réglage à changer (`verifier-tout.sh` : 0 échec le 25/12/2026)
+- [ ] **V1.20** : maintenance : Grafana 13.3.4 et Prometheus v3.17.0, versions de sécurité ; Grafana n'essaie plus de télécharger des plugins au démarrage ; `verifier-v1.11.sh` lit toutes les versions dans `compose.yaml` ; `verifier-v1.2.sh`, `verifier-v1.4.sh` et `verifier-v1.8.sh` ne passent plus de secret en argument d'une commande ; `restaurer.sh` montre l'erreur de Compose au lieu de s'arrêter sans rien dire (à déployer)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -309,9 +310,10 @@ Les tests du téléphone (à la main) :
 - après un redémarrage d'Arch : l'app et ses deux relais reviennent seuls, et `verifier-v1.2.sh` passe toujours.
 
 ## 8. Les alertes sur le téléphone (V1.4)
-Prometheus évalue 3 règles (`prometheus/alertes.yml`) :
+Prometheus évalue 4 règles (`prometheus/alertes.yml`), plus celles de Sonde (section 10) :
 - **un service tombé** depuis 2 minutes ;
 - **un disque presque plein** (« / » ou « /home » à 85 %) ;
+- **le journal de kv-go en panne** : il refuse les écritures (V1.18) ;
 - **des candidatures à relancer** (une notification par jour, de 9 h à 21 h).
 
 Alertmanager les regroupe et les envoie à **ntfy**, qui les pousse sur mon iPhone. Le texte reste chez moi. ntfy.sh ne reçoit qu'un « réveil » avec l'identifiant du message : l'app vient chercher le vrai texte sur mon serveur, par Tailscale.
@@ -341,7 +343,7 @@ Depuis la V1.5, les mots de passe ne sont plus lus en clair dans `secrets/`. Ils
 ```sh
 bash scripts/demarrer.sh        # je tape le mot de passe du coffre
 ```
-Au boot, Docker relance seul Caddy, kv-go, Prometheus et node-exporter. **serveur-http, l'app Candidatures, Alertmanager, ntfy (depuis la V1.11) et Grafana attendent**, arrêtés : leur secret n'existe pas encore (essai V1.5 : `docker restart` refuse, « no such file or directory », et le conteneur reste arrêté ; le comportement au vrai boot est à confirmer au premier redémarrage). Pendant ce temps, **aucune alerte ne part** (Alertmanager est arrêté). `demarrer.sh` déverrouille le coffre, recrée ces quatre services (`--force-recreate`, voir plus bas), puis lance le reste.
+Au boot, Docker relance seul Caddy, kv-go, Prometheus et node-exporter. **serveur-http, l'app Candidatures, Alertmanager, ntfy (depuis la V1.11) et Grafana attendent**, arrêtés : leur secret n'existe pas encore (essai V1.5 : `docker restart` refuse, « no such file or directory », et le conteneur reste arrêté ; confirmé après de vrais redémarrages du PC, le 25/12/2026). Pendant ce temps, **aucune alerte ne part** (Alertmanager est arrêté). `demarrer.sh` déverrouille le coffre, recrée ces cinq services (`--force-recreate`, voir plus bas), puis lance le reste.
 
 ### La migration (une fois)
 ```sh
@@ -462,10 +464,10 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **node-exporter ne mesure ni le réseau ni les autres disques.** Sans le réseau de l'hôte, `/proc/net` décrit le réseau du conteneur : ces collecteurs sont coupés. Et seul « / » est mesuré, puisque node-exporter ne voit que `/srv`.
 - **Prometheus joint encore le port principal de serveur-http** (8080, sur `metrics-http`) : serveur-http n'a pas d'option pour choisir son adresse d'écoute. Ce port demande le mot de passe.
 - **La sortie Internet de l'app Candidatures joint aussi le réseau local** (la box, le PC par le Wi-Fi ou par Tailscale). Seule la règle de l'app l'en empêche : toute adresse privée est refusée au moment de chaque connexion. Un pare-feu réseau demanderait un service root : sans root, le noyau interdit d'entrer dans l'espace réseau de Docker rootless.
-- **Sur l'iPhone, les alertes n'apparaissent qu'en ouvrant l'app ntfy** (constaté le 12/12/2026, app 1.7.0). Le serveur envoie bien le réveil à ntfy.sh, qui l'accepte, avec la bonne empreinte du sujet. Mais l'app ne réagit pas au réveil d'un sujet protégé par un mot de passe. Ses notes de version annoncent une correction dans la 1.8.0, pas encore sortie. Choix du 12/12/2026 : garder la protection et attendre cette version, plutôt que rendre le sujet lisible sans mot de passe.
+- **Sur l'iPhone, les alertes n'apparaissent qu'en ouvrant l'app ntfy** (constaté le 12/12/2026, app 1.7.0). Le serveur envoie bien le réveil à ntfy.sh, qui l'accepte, avec la bonne empreinte du sujet. Mais l'app n'affiche rien sur l'écran verrouillé, même réinstallée. Choix du 25/12/2026 : en rester là, et garder le sujet protégé par un mot de passe. Pour voir les alertes, ouvrir l'app.
 - **Après un ajout au coffre, Alertmanager peut garder un jeton mal lu** (vu le 18/12/2026, après `coffre ajouter lba_cle` puis `demarrer.sh`) : chaque alerte échoue avec « invalid header field value for "Authorization" » dans ses journaux, et `verifier-v1.4.sh` le montre (l'alerte d'essai n'arrive pas). Le jeton du coffre était bon. Remède : `docker compose up -d --force-recreate alertmanager`.
 - **Si Alertmanager ou ntfy tombent, aucune alerte ne part**, celle-là comprise : personne ne surveille le surveillant. Grafana et `verifier-v1.4.sh` le montrent.
 - **Les heures de l'alerte de relance** sont en UTC (9 h-21 h à Paris en hiver, 10 h-22 h en été) : Prometheus n'a pas de fuseau horaire.
 - **Les messages de ntfy vivent en mémoire** (12 h) : un redémarrage les efface. Les notifications déjà reçues restent sur le téléphone.
-- **Le coffre de secrets** (V1.5) a ses propres limites : les variables de ntfy sur le disque, un redémarrage du PC qui demande mon mot de passe, `coffre verrouiller` à éviter pendant que le homelab tourne (section 9).
+- **Le coffre de secrets** (V1.5) a ses propres limites : un redémarrage du PC qui demande mon mot de passe, `coffre verrouiller` à éviter pendant que le homelab tourne (section 9).
 - **Pas de métriques par conteneur** (cAdvisor) : il lui faudrait le socket de Docker, et souvent `privileged`.

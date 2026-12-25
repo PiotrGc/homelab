@@ -177,7 +177,7 @@ services:
   # Sa config : prometheus/prometheus.yml. Aucun port publié : Grafana l'interroge sur le réseau « monitoring ».
   prometheus:
     <<: *durci
-    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -305,7 +305,7 @@ services:
   # fichiers du dépôt (grafana/), relus à chaque démarrage : effacer son volume ne les perd pas.
   grafana:
     <<: *durci
-    image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+    image: grafana/grafana:13.3.4@sha256:c6919b5b2ffb5faddc76c9080460a7048ae24b88978458248756841e510121b5
     environment:
       # Le mot de passe du compte « admin », lu dans le secret au premier démarrage (base de données vide).
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
@@ -321,6 +321,8 @@ services:
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # V1.20 : pas de plugins téléchargés au démarrage (sans Internet, chaque essai laissait une erreur dans les logs).
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
       # Les logs sur la sortie standard (docker compose logs grafana), pas dans un fichier.
       GF_LOG_MODE: console
     # Un /tmp en mémoire : le reste du système de fichiers est en lecture seule.

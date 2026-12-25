@@ -101,7 +101,7 @@ verifier "tous les services tournent (en marche : $en_marche)" $?
 # Les conteneurs créés avant la V1.5 montent encore ./secrets/ : seul « up -d --force-recreate » (demarrer.sh)
 # les fait passer au coffre. On regarde la source de chaque montage dans /run/secrets/.
 vieux=""
-for s in alertmanager candidatures grafana serveur-http; do
+for s in alertmanager candidatures grafana ntfy serveur-http; do
   sources=$(docker inspect --format '{{range .Mounts}}{{if eq (printf "%.13s" .Destination) "/run/secrets/"}}{{.Source}} {{end}}{{end}}' "$(docker compose ps -q "$s")" 2>/dev/null)
   [ -n "$sources" ] && ! grep -qv "^$coffre_dir/" <<<"$(xargs -n1 <<<"$sources")" || vieux="$vieux $s"
 done

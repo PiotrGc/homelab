@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests de passage de la V1.11 (maintenance) :
-#   - Grafana 13.3.3, serveur-http v1.2.1 et kv-go (v1.2.1 en V1.11), épinglés par digest ;
+#   - Grafana, serveur-http et kv-go tournent dans les versions de compose.yaml, épinglées par digest ;
 #   - le jeton d'Alertmanager n'est plus sur le disque : ntfy lit ntfy_env comme un secret à son démarrage, et
 #     la config Docker du conteneur (config.v2.json, docker inspect) ne le contient plus ; il marche toujours ;
 #   - verifier-v0.5.sh et verifier-v1.1.sh n'effacent le volume de Grafana qu'avec --effacer-grafana.
@@ -14,16 +14,18 @@ verifier() {
   if [ "$2" = "0" ]; then echo "OK     $1"; else echo "ÉCHEC  $1"; echecs=$((echecs + 1)); fi
 }
 
-grafana=grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
-http=ghcr.io/piotrgc/serveur-http:v1.2.1@sha256:85414a872e72b41b1181bda6d072527effd49786fd86ba738579af73232160dd
-# V1.15 : kv-go a changé de version depuis ; la sienne est lue dans compose.yaml, où le digest est exigé.
-kv=$(sed -n 's|^ *image: \(ghcr.io/piotrgc/kv-go:v[0-9.]*@sha256:[0-9a-f]\{64\}\)$|\1|p' compose.yaml)
+# Les versions attendues sont celles de compose.yaml (kv-go depuis la V1.15, les autres depuis la V1.20), où le digest est
+# exigé : ce test survit aux mises à jour.
+epinglee() { sed -n "s|^ *image: \($1:v\{0,1\}[0-9.]*@sha256:[0-9a-f]\{64\}\)\$|\1|p" compose.yaml; }
+grafana=$(epinglee grafana/grafana)
+http=$(epinglee ghcr.io/piotrgc/serveur-http)
+kv=$(epinglee ghcr.io/piotrgc/kv-go)
 
 # ================= Sans déploiement : le dépôt seul =================
 echo "--- Sans déploiement"
-for i in "$grafana" "$http" "$kv"; do
-  [ -n "$i" ] && grep -qF "image: $i" compose.yaml
-  verifier "compose.yaml épingle ${i%%@*}" $?
+for paire in grafana="$grafana" serveur-http="$http" kv-go="$kv"; do
+  [ -n "${paire#*=}" ]
+  verifier "compose.yaml épingle ${paire%%=*} par version et digest (trouvé : ${paire#*=})" $?
 done
 ! grep -q '^ *env_file:' compose.yaml && grep -q 'secrets: \[ntfy_env\]' compose.yaml \
   && grep -q '/coffre/ntfy_env"$' compose.yaml
