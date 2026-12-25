@@ -179,34 +179,63 @@ bash scripts/restaurer.sh backups/<date>       # VIDE les volumes sauvegardés (
 - **Une sauvegarde contient les mots de passe.** `backups/` est ignoré par Git et fermé aux autres comptes (700). Elle reste sur ce PC : pour survivre à une panne du disque, la copier ailleurs (clé USB, autre disque).
 
 ## 5. Reconstruire depuis zéro
-Sur un PC neuf ou après une panne, avec une sauvegarde de la section 4 :
+Sur un PC neuf ou après une panne, avec une sauvegarde de la section 4. L'ordre compte : les dossiers et le tube de l'étape 5 doivent exister **avant** que Compose lance les conteneurs qui les montent.
+
+Ce que la sauvegarde **ne contient pas**, à récupérer ailleurs : le mot de passe maître du coffre et le contenu du dossier partagé (`DOSSIER_PARTAGE`).
 
 ```sh
-# 1. Docker rootless : la section 1 en entier.
-# 2. Le dépôt, puis Compose et valkey.
+# 1. Le dépôt, à cet endroit précis (l'étape 5 et COFFRE_FICHIER s'en servent), puis Compose, valkey et Python
+#    (les scripts lisent du JSON avec python3).
+sudo pacman -S --needed git docker-compose valkey python
 git clone https://github.com/PiotrGc/homelab ~/code/homelab && cd ~/code/homelab
-sudo pacman -S --needed docker-compose valkey
 
-# 3. La sauvegarde, copiée depuis la clé USB ou l'autre disque, dans backups/.
+# 2. Docker rootless : la section 1 en entier, depuis ~/code/homelab.
+
+# 3. Le coffre : installer « coffre » (son README, « Installer »), puis dire où est son fichier.
+#    Rien d'autre de la section 9 : ni coffre init, ni migrer-vers-coffre.sh. Les secrets reviennent à l'étape 6.
+git clone https://github.com/PiotrGc/coffre ~/code/coffre && less ~/code/coffre/README.md
+echo 'export COFFRE_FICHIER=$HOME/code/homelab/secrets/coffre.chiffre' >> ~/.zshrc
+export COFFRE_FICHIER=$HOME/code/homelab/secrets/coffre.chiffre
+
+# 4. La sauvegarde, copiée depuis la clé USB ou l'autre disque, dans backups/.
 mkdir -p backups && cp -r /chemin/de/la/copie/<date> backups/
 
-# 4. La restauration. Ensuite, si le dossier partagé n'est plus au même endroit, ou si le PC a un autre nom
-#    sur Tailscale : corriger DOSSIER_PARTAGE ou GRAFANA_ROOT_URL dans .env, puis « docker compose up -d ».
-#    V1.5 : coffre installé et COFFRE_FICHIER posée (section 9). La 1re fois, restaurer.sh remet le coffre puis
-#    s'arrête : « coffre deverrouiller », puis le relancer.
-bash scripts/restaurer.sh backups/<date>
+# 5. Ce que les conteneurs montent depuis le PC, et qui n'est ni dans le dépôt ni dans la sauvegarde :
+#    - les deux dossiers vides par lesquels node-exporter mesure « / » et « /home » (V1.4) ;
+sudo mkdir -p /srv/home && mkdir -p ~/.local/share/homelab/disque-home
+#    - le journal système pour Sonde (V1.17). Mon compte doit être dans le groupe wheel, pour lire tout le journal.
+systemctl --user enable --now ~/code/homelab/systemd/sonde-journal.service
+test -p "$XDG_RUNTIME_DIR/sonde/journald" && echo "tube prêt"
 
-# 5. L'accès distant : la section 3 (Tailscale), puis les deux relais.
+# 6. La restauration, en deux passages. Le premier remet .env et le coffre, puis s'arrête (« Secret … absent »),
+#    sans toucher aux volumes.
+bash scripts/restaurer.sh backups/<date>
+#    Si le dossier partagé n'est plus au même endroit : corriger DOSSIER_PARTAGE maintenant.
+nano .env
+coffre deverrouiller                           # je tape le mot de passe du coffre
+bash scripts/restaurer.sh backups/<date>       # le second remplit les volumes et lance tout
+
+# 7. Tailscale : la section 3, jusqu'à la commande qui affiche le nom du PC. Si ce nom a changé, corriger dans .env
+#    GRAFANA_ROOT_URL et NTFY_BASE_URL (puis, sur l'iPhone, l'adresse du serveur : section 8).
+nano .env
+
+# 8. Les trois relais : serveur-http et Grafana, Candidatures, ntfy. Tailscale les garde après un redémarrage.
 tailscale serve --bg http://127.0.0.1:8000
 tailscale serve --bg --https=8443 http://127.0.0.1:8001
+tailscale serve --bg --https=8444 http://127.0.0.1:8002
 
-# 6. Les tests : 0 échec attendu pour chacun.
-bash scripts/verifier-v0.6.sh
-bash scripts/verifier-v0.5.sh
-bash scripts/verifier-v1.1.sh
-bash scripts/verifier-v1.2.sh
+# 9. Relancer avec le .env corrigé. Le script vérifie aussi le jeton de vigie dans le Grafana restauré, et le recrée
+#    s'il est refusé (section 9).
+bash scripts/demarrer.sh
+
+# 10. Les tests : 0 échec attendu. Avant, fermer les onglets du homelab. Avec --avec-effets, une alerte d'essai et une
+#     fausse attaque arrivent sur le téléphone, et une sauvegarde est faite.
+bash scripts/verifier-tout.sh --avec-effets
 valkey-cli -p 6380 DBSIZE                      # les clés de kv-go sont revenues
 ```
+
+- **À ne pas relancer** : les `openssl rand` des sections 2 et 7, et `scripts/creer-ntfy.sh` (section 8). Tous les secrets, comptes de ntfy compris, sont dans le coffre restauré.
+- **À la main, pour finir** : les tests du téléphone (sections 3 et 7), puis un redémarrage du PC, suivi de `bash scripts/demarrer.sh` et de `bash scripts/verifier-tout.sh`.
 
 ## 6. Mettre à jour une image
 Chaque image est épinglée par version et par digest : rien ne change tant que je ne change pas `compose.yaml`.
