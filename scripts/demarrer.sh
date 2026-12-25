@@ -24,14 +24,6 @@ mapfile -t a_secret < <(docker compose config --format json \
   | python3 -I -c 'import json,sys; print("\n".join(sorted(n for n, s in json.load(sys.stdin)["services"].items() if s.get("secrets"))))')
 [ ${#a_secret[@]} -gt 0 ] || { echo "Aucun service à secret trouvé dans compose.yaml : rien n'est lancé." >&2; exit 1; }
 
-# --force-recreate, et pas un simple « up -d » ou « restart » (essais V1.5) :
-#  - deverrouiller pose chaque secret sous un nouveau fichier et écrase l'ancien de zéros : un conteneur en
-#    marche garde l'ancien fichier monté, et y lit des zéros ; « up -d » ne le voit pas (rien n'a changé
-#    dans compose.yaml) ;
-#  - « restart » remonte le chemin enregistré à la création du conteneur : après la migration (V1.5), ce
-#    serait encore ./secrets/… ; seul un conteneur recréé prend le chemin du coffre.
-# Deux lignes, pas un « && » : sous set -e, l'échec d'une commande au milieu d'une chaîne « && » n'arrête
-# pas le script, qui annoncerait « démarré » alors que les conteneurs lisent des zéros (relecture V1.5).
 # V1.21 : sans aucune liste, Racine refuse de démarrer, et un PC branché dessus n'aurait plus d'Internet. Une liste
 # d'attente d'un domaine qui n'existe pas la laisse répondre ; l'alerte ListeRacineAbsente réclame la vraie.
 liste="$HOME/.local/share/homelab/racine/refuses.txt"
@@ -40,6 +32,15 @@ if [ ! -s "$liste" ]; then
   echo "liste-absente.invalid" >"$liste"
   echo "Racine n'a pas sa liste de blocage : bash ~/code/racine/scripts/mettre-a-jour-liste.sh ${liste%/*}"
 fi
+
+# --force-recreate, et pas un simple « up -d » ou « restart » (essais V1.5) :
+#  - deverrouiller pose chaque secret sous un nouveau fichier et écrase l'ancien de zéros : un conteneur en
+#    marche garde l'ancien fichier monté, et y lit des zéros ; « up -d » ne le voit pas (rien n'a changé
+#    dans compose.yaml) ;
+#  - « restart » remonte le chemin enregistré à la création du conteneur : après la migration (V1.5), ce
+#    serait encore ./secrets/… ; seul un conteneur recréé prend le chemin du coffre.
+# Deux lignes, pas un « && » : sous set -e, l'échec d'une commande au milieu d'une chaîne « && » n'arrête
+# pas le script, qui annoncerait « démarré » alors que les conteneurs lisent des zéros (relecture V1.5).
 docker compose up -d --force-recreate "${a_secret[@]}"
 docker compose up -d
 echo "Homelab démarré. Services à secret recréés : ${a_secret[*]}."
