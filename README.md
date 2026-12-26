@@ -70,6 +70,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.22** : Sonde v1.1.0 lit le journal de Racine : une fuite de données cachée dans des questions DNS fait sonner le téléphone (`verifier-v1.22.sh`)
 - [x] **V1.23** : l'app Candidatures v1.10.0 : le texte d'une réponse s'affiche sur la fiche, lu dans Gmail à l'ouverture et jamais gardé (la v1.9.0, entre-temps, avait apporté le suivi automatique des mails)
 - [x] **V1.24** : maintenance : GitHub Actions vérifie à chaque push les scripts, `compose.yaml`, la config de Caddy, de Prometheus et d'Alertmanager, et le test des alertes (`.github/workflows/verifier.yml`) ; `verifier-v1.2.sh` encode le mot de passe avant de l'envoyer
+- [ ] **V1.25** : la liste de blocage de Racine se met à jour seule chaque semaine (`systemd/racine-liste.timer`), et une alerte prévient si elle ne bouge plus depuis 10 jours (`verifier-v1.25.sh`) (à installer)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -234,6 +235,9 @@ test -p "$XDG_RUNTIME_DIR/sonde/journald" && echo "tube prêt"
 #    - la liste de blocage de Racine (V1.21), hors du dépôt. Sans elle, Racine refuse de démarrer.
 git clone https://github.com/PiotrGc/racine ~/code/racine
 bash ~/code/racine/scripts/mettre-a-jour-liste.sh ~/.local/share/homelab/racine
+#      et sa mise à jour chaque semaine (V1.25).
+systemctl --user link ~/code/homelab/systemd/racine-liste.service
+systemctl --user enable --now ~/code/homelab/systemd/racine-liste.timer
 
 # 6. La restauration, en deux passages. Le premier remet .env et le coffre, puis s'arrête (« Secret … absent »),
 #    sans toucher aux volumes.
@@ -319,9 +323,9 @@ Les tests du téléphone (à la main) :
 - après un redémarrage d'Arch : l'app et ses deux relais reviennent seuls, et `verifier-v1.2.sh` passe toujours.
 
 ## 8. Les alertes sur le téléphone (V1.4)
-Prometheus évalue 6 règles (`prometheus/alertes.yml`), plus celles de Sonde (section 10) :
+Prometheus évalue 7 règles (`prometheus/alertes.yml`), plus celles de Sonde (section 10) :
 - **un service tombé** depuis 2 minutes ;
-- **Racine tombée** depuis 1 minute, avec la commande pour rendre Internet au PC, et **sa liste de blocage absente** (V1.21) ;
+- **Racine tombée** depuis 1 minute, avec la commande pour rendre Internet au PC, et **sa liste de blocage absente** (V1.21) ou **vieille de 10 jours** (V1.25) ;
 - **un disque presque plein** (« / » ou « /home » à 85 %) ;
 - **le journal de kv-go en panne** : il refuse les écritures (V1.18) ;
 - **des candidatures à relancer** (une notification par jour, de 9 h à 21 h).
@@ -422,13 +426,25 @@ Voir ce qui a été détecté, avec l'adresse et la page : `docker compose logs 
 [Racine](https://github.com/PiotrGc/racine) trouve les adresses elle-même, en partant des serveurs racine, et répond « ce nom n'existe pas » pour les domaines malveillants ou publicitaires d'une liste. Elle écoute sur `127.0.0.1:5300`, en UDP et en TCP. Le tableau « Racine » est dans Grafana : des nombres seulement, jamais un nom de domaine.
 
 ```sh
-# La liste de blocage (hagezi, GPL-3.0) : une fois, puis de temps en temps. Racine la recharge seule en 10 s environ.
+# La liste de blocage (hagezi, GPL-3.0) : une fois à la main. Racine la recharge seule en 10 s environ.
 bash ~/code/racine/scripts/mettre-a-jour-liste.sh ~/.local/share/homelab/racine
 docker compose up -d
 bash scripts/verifier-v1.21.sh             # ne modifie rien
 bash scripts/verifier-v1.21.sh --panne     # arrête Racine 2 min environ : l'alerte arrive sur le téléphone
 python3 -I scripts/demander.py example.org # une question à la main (ajouter --tcp pour l'autre chemin)
 ```
+
+### La liste se met à jour seule (V1.25)
+Une minuterie systemd de mon compte, sans sudo, lance le même script chaque lundi. PC éteint : elle rattrape à la prochaine ouverture de session.
+```sh
+systemctl --user link ~/code/homelab/systemd/racine-liste.service
+systemctl --user enable --now ~/code/homelab/systemd/racine-liste.timer
+systemctl --user start racine-liste.service                                # une première mise à jour, tout de suite
+bash scripts/verifier-v1.25.sh                                             # ne modifie rien
+systemctl --user disable --now racine-liste.timer racine-liste.service     # pour l'enlever
+```
+- **Une mauvaise liste ne remplace jamais la bonne** : vide, trop courte ou abîmée, elle est refusée et l'ancienne reste.
+- **En cas d'échec** (pas de réseau), elle réessaie toutes les 15 minutes, quatre essais par jour au plus. Si le nombre de domaines ne change pas pendant 10 jours, l'alerte « La liste de Racine ne se met plus à jour » part. Détail : `journalctl --user -u racine-liste`.
 
 ### Brancher le PC, et revenir en arrière
 ```sh
@@ -518,5 +534,5 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Le coffre de secrets** (V1.5) a ses propres limites : un redémarrage du PC qui demande mon mot de passe, `coffre verrouiller` à éviter pendant que le homelab tourne (section 9).
 - **Racine ne vérifie pas les signatures DNSSEC**, et ne parle aux serveurs qu'en IPv4. Une app qui a son propre DNS chiffré, comme certains navigateurs, passe à côté d'elle.
 - **Racine voit tout venir de la même adresse**, celle de Docker (`10.213.48.128`) : le port publié cache le vrai client. Sans gravité tant que seul le PC l'interroge, mais la règle « rafale de domaines bloqués », qui compte par client, compte donc tout le PC ensemble.
-- **La liste de Racine n'est pas mise à jour toute seule** : relancer le script de la section 11 de temps en temps.
+- **L'alerte « liste vieille » a besoin de mesures de plus de 10 jours**, et Prometheus n'en garde que 15. Après un PC éteint du 10e au 15e jour, elle se tait jusqu'à ce qu'il y en ait de nouveau.
 - **Pas de métriques par conteneur** (cAdvisor) : il lui faudrait le socket de Docker, et souvent `privileged`.

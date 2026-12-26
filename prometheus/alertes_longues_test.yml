@@ -1,0 +1,35 @@
+# V1.25 : les alertes qui comptent en jours (ListeRacineVieille). À part d'alertes_test.yml, qui évalue toutes les 15 s : sur
+# deux semaines, ce serait 25 secondes d'attente. Lancé par verifier-v1.25.sh et par la CI.
+rule_files: [alertes.yml]
+evaluation_interval: 10m
+tests:
+  # Une mesure par heure : 24 par jour.
+  - name: une liste qui ne bouge plus alerte après dix jours, pas avant
+    interval: 1h
+    input_series:
+      - series: 'racine_liste_domaines{job="racine",instance="racine:9153"}'
+        values: "1073043x300"
+    alert_rule_test:
+      - alertname: ListeRacineVieille
+        eval_time: 9d
+        exp_alerts: []
+      - alertname: ListeRacineVieille
+        eval_time: 11d
+        exp_alerts:
+          - exp_labels: {job: racine, instance: "racine:9153"}
+            exp_annotations:
+              titre: "La liste de Racine ne se met plus à jour"
+              description: "Elle n'a pas changé depuis 10 jours. Voir « journalctl --user -u racine-liste », puis « systemctl --user list-timers racine-liste.timer »."
+
+  - name: une liste mise à jour chaque semaine n'alerte jamais
+    interval: 1h
+    input_series:
+      - series: 'racine_liste_domaines{job="racine",instance="racine:9153"}'
+        values: "1073043x167 1073500x167 1072900x60"
+    alert_rule_test:
+      - alertname: ListeRacineVieille
+        eval_time: 12d
+        exp_alerts: []
+      - alertname: ListeRacineVieille
+        eval_time: 16d
+        exp_alerts: []

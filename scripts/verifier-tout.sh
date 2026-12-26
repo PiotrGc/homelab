@@ -12,7 +12,7 @@ echecs=0
 
 # Chaque scripts/verifier-v*.sh est rangé dans une de ces trois listes, après l'avoir LU : son numéro ne dit pas
 # s'il a un effet. Format : « version [option] », et pour avec_effets « |ce qu'il fait ».
-sans_effet=(0.0 0.6 1.3 1.5 1.7 1.8 1.10 "1.11 --deploye" 1.12 1.17 1.18 1.21 1.22)
+sans_effet=(0.0 0.6 1.3 1.5 1.7 1.8 1.10 "1.11 --deploye" 1.12 1.17 1.18 1.21 1.22 1.25)
 avec_effets=(
   "0.5|arrête puis relance serveur-http, essaie un mauvais mot de passe dans Grafana"
   "1.1|écrit puis supprime une clé dans kv-go"

@@ -1,0 +1,14 @@
+# V1.25 : lance racine-liste.service une fois par semaine. Sans sudo, sous mon compte.
+# Installer (une fois) :  systemctl --user link ~/code/homelab/systemd/racine-liste.service
+#                         systemctl --user enable --now ~/code/homelab/systemd/racine-liste.timer
+# Retirer :               systemctl --user disable --now racine-liste.timer racine-liste.service
+[Unit]
+Description=Homelab : la liste de blocage de Racine, chaque semaine
+
+[Timer]
+OnCalendar=weekly
+# PC éteint le lundi à minuit : la mise à jour part à la prochaine ouverture de session.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
