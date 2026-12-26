@@ -45,6 +45,6 @@ jobs:
           docker run --rm --network none -v "$PWD/prometheus:/etc/prometheus:ro" --entrypoint promtool "$prometheus" \
             check config /etc/prometheus/prometheus.yml
           docker run --rm --network none -v "$PWD/prometheus:/alertes:ro" -w /alertes --entrypoint promtool "$prometheus" \
-            test rules alertes_test.yml
+            test rules alertes_test.yml alertes_longues_test.yml
           docker run --rm --network none -v "$PWD/alertmanager:/config:ro" --entrypoint amtool "$(image prom/alertmanager)" \
             check-config /config/alertmanager.yml

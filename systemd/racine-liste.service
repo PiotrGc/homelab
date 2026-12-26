@@ -1,0 +1,15 @@
+# V1.25 : met à jour la liste de blocage de Racine, lancé chaque semaine par racine-liste.timer. Le script vient du dépôt
+# racine : il refuse une liste vide, trop courte ou abîmée, et garde alors l'ancienne. Racine recharge la nouvelle seule.
+[Unit]
+Description=Homelab : met à jour la liste de blocage de Racine
+# Quatre essais par jour au plus, puis on attend la semaine suivante ; l'alerte ListeRacineVieille prévient au bout de 10 jours.
+StartLimitIntervalSec=1d
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash %h/code/racine/scripts/mettre-a-jour-liste.sh %h/.local/share/homelab/racine
+# Rattrapée à l'ouverture de session, elle peut partir avant le Wi-Fi : on réessaie 15 minutes après.
+Restart=on-failure
+RestartSec=15min
+NoNewPrivileges=yes

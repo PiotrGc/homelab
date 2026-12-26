@@ -47,6 +47,17 @@ groups:
           titre: "Racine ne bloque plus rien"
           description: "Sa liste de blocage ne contient que {{ $value }} domaine(s). Lancer « bash ~/code/racine/scripts/mettre-a-jour-liste.sh ~/.local/share/homelab/racine »."
 
+      # V1.25 : la liste se met à jour chaque semaine (systemd/racine-liste.timer), et son nombre de domaines change à chaque
+      # fois. S'il n'a pas bougé en 10 jours, la mise à jour ne marche plus. La seconde moitié demande des mesures plus vieilles
+      # que 10 jours : sans elles, on ne sait pas. Prometheus ne garde que 15 jours : 10 + 5 est le maximum.
+      # 30 min : après des vacances, la mise à jour rattrapée au démarrage passe avant l'alerte.
+      - alert: ListeRacineVieille
+        expr: changes(racine_liste_domaines[10d]) == 0 and present_over_time(racine_liste_domaines[5d] offset 10d)
+        for: 30m
+        annotations:
+          titre: "La liste de Racine ne se met plus à jour"
+          description: "Elle n'a pas changé depuis 10 jours. Voir « journalctl --user -u racine-liste », puis « systemctl --user list-timers racine-liste.timer »."
+
       # Les candidatures à relancer (l'app Candidatures, v1.2). Seulement de 9 h à 21 h, heure de Paris en hiver
       # (hour() est en UTC) : l'alerte s'éteint le soir et revient le lendemain matin, une notification par jour.
       - alert: RelanceCandidature
