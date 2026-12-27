@@ -1,0 +1,26 @@
+# V1.27 : donne le journal du Gardien (https://github.com/PiotrGc/gardien) à Sonde. Ce journal n'est lisible que par mon
+# compte (0600) et Sonde tourne sous un autre : tail lit ici, sous mon compte, et écrit dans un tube nommé, comme
+# sonde-journal. Le journal, lui, garde ses droits.
+# Installer (une fois) :  systemctl --user enable --now ~/code/homelab/systemd/sonde-gardien.service
+# Retirer :               enlever l'option -gardien de compose.yaml, « docker compose up -d sonde », puis
+#                         systemctl --user disable --now sonde-gardien.service
+[Unit]
+Description=Homelab : le journal du Gardien pour Sonde (tube nommé)
+# Au boot, le dossier doit exister avant que Docker relance le conteneur qui le monte.
+Before=docker.service
+
+[Service]
+# Le même dossier que sonde-journal. Preserve : l'arrêt de l'un ne doit pas l'enlever à l'autre, ni au conteneur.
+RuntimeDirectory=sonde
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+ExecStartPre=/bin/sh -c 'test -p %t/sonde/gardien || mkfifo -m 644 %t/sonde/gardien'
+# -F suit le fichier par son nom : rotation, ou Gardien pas encore installé. -n 0 : seulement ce qui arrive. Un changement
+# écrit pendant que Sonde ou ce relais est arrêté n'est donc pas envoyé ; il reste dans le journal du Gardien.
+ExecStart=/bin/sh -c 'exec tail -n 0 -F %S/gardien/gardien.log > %t/sonde/gardien'
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
