@@ -70,7 +70,8 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.22** : Sonde v1.1.0 lit le journal de Racine : une fuite de données cachée dans des questions DNS fait sonner le téléphone (`verifier-v1.22.sh`)
 - [x] **V1.23** : l'app Candidatures v1.10.0 : le texte d'une réponse s'affiche sur la fiche, lu dans Gmail à l'ouverture et jamais gardé (la v1.9.0, entre-temps, avait apporté le suivi automatique des mails)
 - [x] **V1.24** : maintenance : GitHub Actions vérifie à chaque push les scripts, `compose.yaml`, la config de Caddy, de Prometheus et d'Alertmanager, et le test des alertes (`.github/workflows/verifier.yml`) ; `verifier-v1.2.sh` encode le mot de passe avant de l'envoyer
-- [ ] **V1.25** : la liste de blocage de Racine se met à jour seule chaque semaine (`systemd/racine-liste.timer`), et une alerte prévient si elle ne bouge plus depuis 10 jours (`verifier-v1.25.sh`) (à installer)
+- [x] **V1.25** : la liste de blocage de Racine se met à jour seule chaque semaine (`systemd/racine-liste.timer`), et une alerte prévient si elle ne bouge plus depuis 10 jours (`verifier-v1.25.sh`) (installée le 27/12/2026)
+- [x] **V1.26** : kv-go v1.5, qui réécrit son journal (`BGREWRITEAOF`, ou seul à partir de 64 Mio) : 1000 modifications d'une clé n'en prennent plus qu'une. Le mien est passé de 4,8 Mo à 71 octets, avec les mêmes données
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
