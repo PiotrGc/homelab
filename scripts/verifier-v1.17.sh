@@ -48,8 +48,8 @@ verifier "Elle ne voit que ses trois journaux, en lecture seule (trouvé : $mont
 [ "$(systemctl --user is-active sonde-journal)" = active ] && [ "$(systemctl --user is-enabled sonde-journal)" != disabled ]
 verifier "Le service sonde-journal tourne, et repartira au boot" $?
 contenu=$(page)
-[ "$(grep -c '^sonde_source_ouverte{.*} 1$' <<<"$contenu")" = 3 ]
-verifier "Sonde reçoit le journal de Caddy, celui du système et celui de Racine" $?
+[ "$(grep -c '^sonde_source_ouverte{.*} 1$' <<<"$contenu")" = 4 ]
+verifier "Sonde reçoit les journaux de Caddy, du système, de Racine et du Gardien" $?
 lignes() { page | sed -n "s/^sonde_lignes_total{source=\"$1\",resultat=\"lue\"} //p"; }
 avant=$(lignes caddy)
 curl -s -o /dev/null http://127.0.0.1:8001/connexion
