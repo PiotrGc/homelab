@@ -72,6 +72,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.24** : maintenance : GitHub Actions vérifie à chaque push les scripts, `compose.yaml`, la config de Caddy, de Prometheus et d'Alertmanager, et le test des alertes (`.github/workflows/verifier.yml`) ; `verifier-v1.2.sh` encode le mot de passe avant de l'envoyer
 - [x] **V1.25** : la liste de blocage de Racine se met à jour seule chaque semaine (`systemd/racine-liste.timer`), et une alerte prévient si elle ne bouge plus depuis 10 jours (`verifier-v1.25.sh`) (installée le 27/12/2026)
 - [x] **V1.26** : kv-go v1.5, qui réécrit son journal (`BGREWRITEAOF`, ou seul à partir de 64 Mio) : 1000 modifications d'une clé n'en prennent plus qu'une. Le mien est passé de 4,8 Mo à 71 octets, avec les mêmes données
+- [x] **V1.27** : Sonde v1.2.0 lit le journal du [Gardien](https://github.com/PiotrGc/gardien) : une clé SSH, un service systemd ou un fichier du shell qui change fait sonner le téléphone (`verifier-v1.27.sh`) ; kv-go v1.6, où une petite valeur ne prend plus 1 Kio de mémoire
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -232,7 +233,8 @@ age -d /run/media/$USER/<clé>/homelab-<date>.tar.age | tar -xpf - -C backups
 sudo mkdir -p /srv/home && mkdir -p ~/.local/share/homelab/disque-home
 #    - le journal système pour Sonde (V1.17). Mon compte doit être dans le groupe wheel, pour lire tout le journal.
 systemctl --user enable --now ~/code/homelab/systemd/sonde-journal.service
-test -p "$XDG_RUNTIME_DIR/sonde/journald" && echo "tube prêt"
+systemctl --user enable --now ~/code/homelab/systemd/sonde-gardien.service   # et celui du Gardien (V1.27)
+test -p "$XDG_RUNTIME_DIR/sonde/journald" && test -p "$XDG_RUNTIME_DIR/sonde/gardien" && echo "tubes prêts"
 #    - la liste de blocage de Racine (V1.21), hors du dépôt. Sans elle, Racine refuse de démarrer.
 git clone https://github.com/PiotrGc/racine ~/code/racine
 bash ~/code/racine/scripts/mettre-a-jour-liste.sh ~/.local/share/homelab/racine
@@ -398,27 +400,33 @@ bash scripts/demarrer.sh                  # dépose les secrets, démarre ; recr
 `scripts/creer-jeton-vigie.sh` (appelé par `demarrer.sh` quand Grafana refuse le jeton, ou à la main) se connecte à Grafana en admin, réutilise ou crée le compte de service `vigie` (rôle Viewer), révoque ses anciens jetons, en crée un, et le range dans le coffre sous `grafana_vigie_jeton`. Le jeton n'est jamais affiché ni écrit sur le disque. Il redemande le mot de passe du coffre une fois, et le vérifie avant de toucher aux jetons. Utile après tout volume Grafana recréé (`restaurer.sh`, un vérificateur qui l'efface).
 
 ## 10. Sonde, la détection d'attaques (V1.17)
-[Sonde](https://github.com/PiotrGc/sonde) lit trois journaux, y applique des règles au format Sigma (taguées ATT&CK), et compte ses détections pour Prometheus, qui alerte par ntfy. Le tableau « Sonde » est dans Grafana. Il est en lecture seule : il n'agit jamais.
+[Sonde](https://github.com/PiotrGc/sonde) lit quatre journaux, y applique des règles au format Sigma (taguées ATT&CK), et compte ses détections pour Prometheus, qui alerte par ntfy. Le tableau « Sonde » est dans Grafana. Il est en lecture seule : il n'agit jamais.
 
 | Journal | Comment il arrive |
 |---|---|
 | accès de Caddy | un fichier dans le volume `journal-caddy`, **en mémoire** (tmpfs, 64 Mo, trois fichiers de 10 Mo au plus) |
 | journal système | un tube nommé, `$XDG_RUNTIME_DIR/sonde/journald`, rempli par `journalctl` sur le PC |
 | questions DNS de Racine (V1.22) | le volume `journal-racine`, **en mémoire** (section 11) |
+| fichiers sensibles qui changent, vus par le Gardien (V1.27) | un second tube, `$XDG_RUNTIME_DIR/sonde/gardien`, rempli par `tail` sur le PC |
 
-En Docker rootless, aucun compte d'un conteneur n'a le droit de lire `/var/log/journal`. `journalctl` tourne donc dans ma session, par un petit service à installer une fois, sans sudo :
+En Docker rootless, aucun compte d'un conteneur n'a le droit de lire `/var/log/journal`. Le journal du Gardien, lui, n'est lisible que par mon compte. `journalctl` et `tail` tournent donc dans ma session, par deux petits services à installer une fois, sans sudo :
 ```sh
 systemctl --user enable --now ~/code/homelab/systemd/sonde-journal.service
+systemctl --user enable --now ~/code/homelab/systemd/sonde-gardien.service
 docker compose up -d
 bash scripts/verifier-v1.17.sh             # ne modifie rien
 bash scripts/verifier-v1.17.sh --attaque   # une fausse attaque : l'alerte arrive sur le téléphone
 bash scripts/verifier-v1.22.sh --tunnel    # une fausse fuite de données par DNS : pareil
+bash scripts/verifier-v1.27.sh --temoin    # un faux service systemd, jamais lancé, posé puis retiré : pareil
 ```
 Voir ce qui a été détecté, avec l'adresse et la page : `docker compose logs sonde`.
 
 - **Si `sonde-journal` s'arrête**, Sonde ne voit plus le système : l'alerte « Sonde ne voit plus journald » part au bout de 2 minutes.
 - **Un tunnel DNS** (V1.22) : 20 longs noms différents sous un même domaine en 5 minutes, comme un programme qui sort un fichier par morceaux. Le nom qui déclenche va dans la sortie de Sonde, donc sur le disque (`docker compose logs`) ; les autres noms, jamais. Tant que le PC n'est pas branché sur Racine, Sonde n'y voit que les essais.
 - **Si Racine s'arrête**, Sonde continue et l'attend. L'alerte `RacineTombee` prévient, pas `SondeAveugle` : le fichier est toujours là.
+- **Un fichier changé pendant que Sonde ou le relais est arrêté n'alerte pas** (essayé) : le tube ne garde rien. C'est aussi le cas au démarrage du PC, avant que Sonde lise le tube. Rien n'est perdu pour autant : le Gardien l'a dans son journal, et `systemctl --user restart gardien` renvoie à Sonde tout ce qui diffère encore de sa référence.
+- **Après un changement voulu** (un service installé, `.zshrc` modifié), l'alerte part aussi. Refaire ensuite la référence : `bash ~/code/gardien/scripts/reference.sh` montre ce qui a changé et demande un « oui ».
+- **Enlever le relais du Gardien** : retirer `-gardien` et son chemin de `compose.yaml`, puis `docker compose up -d sonde`, puis `systemctl --user disable --now sonde-gardien.service`. Dans l'autre ordre, l'alerte « Sonde ne voit plus gardien » part.
 - **Mes propres gestes alertent aussi** : `sudo -s` ou trois mots de passe faux envoient une notification. C'est voulu.
 - **`prometheus/sonde.yml` et `grafana/dashboards/sonde.json`** sont recopiés du dépôt de Sonde : les recopier à chaque nouvelle version.
 - **Pas surveillé** : les accès à ntfy (port 8444). Son client peut mettre son mot de passe dans l'adresse (`?auth=`), qui finirait dans le journal.
@@ -483,6 +491,7 @@ flowchart LR
     prom -- "metrics-sonde :9102" --> sonde["Sonde"]
     caddy -. "journal-caddy (mémoire)" .-> sonde
     jctl["journalctl (sur le PC)"] -. "tube nommé" .-> sonde
+    gardien["Gardien (sur le PC)"] -. "tube nommé" .-> sonde
     pc["le PC (pas encore branché)"] -. "127.0.0.1:5300" .-> racine["Racine"]
     racine -- "sortie-racine" --> dns["serveurs DNS, depuis la racine"]
     prom -- "metrics-racine :9153" --> racine
