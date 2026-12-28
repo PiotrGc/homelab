@@ -73,6 +73,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.25** : la liste de blocage de Racine se met à jour seule chaque semaine (`systemd/racine-liste.timer`), et une alerte prévient si elle ne bouge plus depuis 10 jours (`verifier-v1.25.sh`) (installée le 27/12/2026)
 - [x] **V1.26** : kv-go v1.5, qui réécrit son journal (`BGREWRITEAOF`, ou seul à partir de 64 Mio) : 1000 modifications d'une clé n'en prennent plus qu'une. Le mien est passé de 4,8 Mo à 71 octets, avec les mêmes données
 - [x] **V1.27** : Sonde v1.2.0 lit le journal du [Gardien](https://github.com/PiotrGc/gardien) : une clé SSH, un service systemd ou un fichier du shell qui change fait sonner le téléphone (`verifier-v1.27.sh`) ; kv-go v1.6, où une petite valeur ne prend plus 1 Kio de mémoire
+- [ ] **V1.28** : `scripts/essai-grenier.sh` essaie [Grenier](https://github.com/PiotrGc/grenier), mon outil de sauvegarde, à côté de la sauvegarde actuelle, sans la remplacer (section 4)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -203,6 +204,19 @@ bash scripts/copier-dehors.sh /run/media/$USER/<clé>     # la dernière sauvega
 - Il refuse une destination sur le même disque que la sauvegarde (une clé pas montée, par exemple).
 - Il n'efface jamais les vieilles copies. Sur une clé en FAT32, un fichier ne peut pas dépasser 4 Go : la formater en exFAT ou ext4.
 - Vérifier une copie plus tard, sans rien restaurer : `age -d homelab-<date>.tar.age | tar -tf -` (une copie abîmée ou coupée donne une erreur).
+
+### L'essai de Grenier (V1.28)
+[Grenier](https://github.com/PiotrGc/grenier) coupe les fichiers en blocs, ne range chaque bloc qu'une fois et chiffre tout. Le script lui donne la dernière sauvegarde, relit son dépôt, restaure la copie à côté et la compare à l'originale.
+
+```sh
+cd ~/code/grenier && bash scripts/conteneur.sh cargo build --release --locked   # une fois : construit le programme
+cd ~/code/homelab && bash scripts/essai-grenier.sh                              # demande le mot de passe du dépôt
+```
+
+- **C'est un essai** : `backups/` et `copier-dehors.sh` restent les vraies sauvegardes. Rien n'y est modifié, et la copie restaurée est effacée à la fin.
+- Le dépôt vit dans `~/.local/share/homelab/grenier`, sur le même disque : il ne protège pas d'une panne de ce disque. Mot de passe perdu, dépôt perdu.
+- **Les archives sont des `.tar.gz`** : un petit changement au début change presque tout le reste du fichier compressé, donc deux sauvegardes partagent peu de blocs. L'essai donne les vrais chiffres.
+- Il faut 2 Gio de mémoire libre, et la place d'une copie de plus dans `backups/` le temps de l'essai.
 
 ## 5. Reconstruire depuis zéro
 Sur un PC neuf ou après une panne, avec une sauvegarde de la section 4. L'ordre compte : les dossiers et le tube de l'étape 5 doivent exister **avant** que Compose lance les conteneurs qui les montent.
