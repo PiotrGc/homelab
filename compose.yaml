@@ -185,7 +185,8 @@ services:
     # -reseau-prive : écouter sur l'IP du conteneur, pas seulement sur 127.0.0.1. Les métriques n'écoutent que pour
     # Prometheus.
     command: ["-ecouter", "10.213.48.2:5300", "-reseau-prive", "-mode", "resoudre",
-      "-bloquer", "/listes/refuses.txt", "-journal", "/journal/racine.log", "-metriques", "10.213.49.2:9153"]
+      "-bloquer", "/listes/refuses.txt", "-autoriser", "/listes/exceptions.txt", "-journal", "/journal/racine.log",
+      "-metriques", "10.213.49.2:9153"]
     environment:
       # Plafond souple de Go, sous la limite du conteneur : 61 Mo mesurés juste après le chargement de la liste.
       GOMEMLIMIT: 96MiB

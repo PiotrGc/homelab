@@ -33,6 +33,12 @@ if [ ! -s "$liste" ]; then
   echo "Racine n'a pas sa liste de blocage : bash ~/code/racine/scripts/mettre-a-jour-liste.sh ${liste%/*}"
 fi
 
+# V1.29 : pareil pour les exceptions (scripts/autoriser.sh). Vide, le fichier suffit ; absent, Racine refuse de démarrer.
+if [ ! -e "${liste%/*}/exceptions.txt" ]; then
+  : >"${liste%/*}/exceptions.txt"
+  chmod 644 "${liste%/*}/exceptions.txt" # lu par « nobody » dans le conteneur
+fi
+
 # --force-recreate, et pas un simple « up -d » ou « restart » (essais V1.5) :
 #  - deverrouiller pose chaque secret sous un nouveau fichier et écrase l'ancien de zéros : un conteneur en
 #    marche garde l'ancien fichier monté, et y lit des zéros ; « up -d » ne le voit pas (rien n'a changé
