@@ -6,7 +6,9 @@
 # Pourquoi un script et pas « echo >> » : Racine refuse un fichier où plus d'une ligne sur cent est illisible. En marche,
 # elle garde l'ancien ; mais au redémarrage du PC, elle ne démarrerait plus, et un PC branché dessus n'aurait plus de DNS.
 set -euo pipefail
-fichier=${2:-$HOME/.local/share/homelab/racine}/exceptions.txt
+export LC_ALL=C # sinon, en français, [a-z] accepte aussi « é » : Racine ne lit pas cette ligne (V1.30)
+dossier=${2:-$HOME/.local/share/homelab/racine}
+fichier=$dossier/exceptions.txt
 nom=${1:-}
 nom=${nom,,}
 nom=${nom%.}
@@ -16,9 +18,14 @@ if ! [[ $nom =~ ^($morceau\.)+$morceau$ ]] || [ ${#nom} -gt 253 ]; then
   echo "Usage : bash scripts/autoriser.sh exemple.org   (un nom de domaine, sans https:// ni chemin)" >&2
   exit 2
 fi
+# Aussi le cas de deux sites donnés d'un coup : le second serait pris pour le dossier.
+if [ $# -gt 2 ] || [ ! -d "$dossier" ]; then echo "Un seul nom à la fois, et le dossier doit exister : $dossier" >&2; exit 2; fi
 if grep -qxF -- "$nom" "$fichier" 2>/dev/null; then echo "$nom est déjà autorisé."; exit 0; fi
 # Un fichier fini sans retour à la ligne, après une modification à la main : les deux noms n'en feraient qu'un.
 if [ -s "$fichier" ] && [ -n "$(tail -c 1 "$fichier")" ]; then echo >>"$fichier"; fi
 echo "$nom" >>"$fichier"
 chmod 644 "$fichier" # lu par « nobody » dans le conteneur
 echo "$nom est autorisé, sous-domaines compris. Racine le prend en compte en 10 s environ."
+# Un nom trop large se voit ici : « co.uk » débloquerait des milliers de domaines dangereux.
+nombre=$(grep -cE "(^|\.)${nom//./\\.}$" "$dossier/refuses.txt" 2>/dev/null) || true
+echo "Il débloque ${nombre:-0} domaine(s) de la liste. Si c'est trop, effacer sa ligne dans $fichier"

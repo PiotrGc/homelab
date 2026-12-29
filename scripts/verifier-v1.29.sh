@@ -55,16 +55,31 @@ bash scripts/autoriser.sh Bon.pub.example.org. "$tmp" >/dev/null && repond bon.p
 verifier "autoriser.sh débloque un nom, sans relancer Racine" $?
 repond www.bon.pub.example.org SERVFAIL && repond autre.pub.example.org NXDOMAIN
 verifier "Ses sous-domaines aussi, mais pas ses voisins" $?
+sed -i '/^bon\.pub\.example\.org$/d' "$tmp/exceptions.txt" && repond bon.pub.example.org NXDOMAIN
+verifier "Sa ligne effacée, le nom est de nouveau bloqué" $?
 
 # ---------- Ce que autoriser.sh refuse ----------
 avant=$(sha256sum <"$tmp/exceptions.txt")
 acceptes=""
-for faux in "" org https://example.org/ "a b.org" "exemple..org" "-a.org" "é.org"; do
+long=$(printf 'a%.0s' {1..64})
+for faux in "" org https://example.org/ "a b.org" "exemple..org" "-a.org" "é.org" "ß.org" "$long.org" "*.org" $'a.org\nb.org'; do
   bash scripts/autoriser.sh "$faux" "$tmp" >/dev/null 2>&1 && acceptes="$acceptes [$faux]"
 done
-bash scripts/autoriser.sh bon.pub.example.org "$tmp" >/dev/null # déjà là : pas écrit deux fois
+bash scripts/autoriser.sh a.example.org b.example.org >/dev/null 2>&1 && acceptes="$acceptes [deux noms]"
 [ -z "$acceptes" ] && [ "$(sha256sum <"$tmp/exceptions.txt")" = "$avant" ]
-verifier "Un nom mal écrit est refusé, et un nom déjà là n'est pas doublé (acceptés :${acceptes:- aucun})" $?
+verifier "Un nom mal écrit est refusé (acceptés :${acceptes:- aucun})" $?
+# Un fichier modifié à la main, sans retour à la ligne final ; puis les noms permis les plus étranges, dont un répété.
+printf 'main.example.org' >"$tmp/exceptions.txt"
+for vrai in "${long:1}.org" _dmarc.example.org xn--caf-dma.example.org MAIN.example.org. 1.2.3.4; do
+  bash scripts/autoriser.sh "$vrai" "$tmp" >/dev/null
+done
+[ "$(wc -l <"$tmp/exceptions.txt")" = 5 ]
+verifier "Un nom déjà là n'est pas doublé, et les autres vont chacun sur sa ligne" $?
+# Le pire cas : une ligne illisible ne se voit pas tant que Racine tourne, mais elle ne redémarre plus.
+docker restart -t 1 "$essai" >/dev/null 2>&1 && repond autre.pub.example.org NXDOMAIN
+verifier "Racine redémarre avec tout ce que autoriser.sh a écrit" $?
+bash scripts/autoriser.sh example.org "$tmp" | grep -q 'débloque 1 domaine'
+verifier "Le script dit combien de domaines de la liste il débloque" $?
 
 echo
 echo "$echecs échec(s)."

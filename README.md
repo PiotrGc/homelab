@@ -75,6 +75,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.27** : Sonde v1.2.0 lit le journal du [Gardien](https://github.com/PiotrGc/gardien) : une clé SSH, un service systemd ou un fichier du shell qui change fait sonner le téléphone (`verifier-v1.27.sh`) ; kv-go v1.6, où une petite valeur ne prend plus 1 Kio de mémoire
 - [ ] **V1.28** : `scripts/essai-grenier.sh` essaie [Grenier](https://github.com/PiotrGc/grenier), mon outil de sauvegarde, à côté de la sauvegarde actuelle, sans la remplacer (section 4)
 - [ ] **V1.29** : `scripts/autoriser.sh` débloque un site bloqué à tort par Racine, sans la relancer (`verifier-v1.29.sh`, section 11)
+- [ ] **V1.30** : `autoriser.sh` refuse les noms accentués (en français, `[a-z]` les acceptait, et Racine n'aurait plus démarré) et dit combien de domaines il débloque ; les vérificateurs lisent de nouveau les métriques après un démarrage du PC (`dns_search`)
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -253,6 +254,7 @@ test -p "$XDG_RUNTIME_DIR/sonde/journald" && test -p "$XDG_RUNTIME_DIR/sonde/gar
 #    - la liste de blocage de Racine (V1.21), hors du dépôt. Sans elle, Racine refuse de démarrer.
 git clone https://github.com/PiotrGc/racine ~/code/racine
 bash ~/code/racine/scripts/mettre-a-jour-liste.sh ~/.local/share/homelab/racine
+touch ~/.local/share/homelab/racine/exceptions.txt   # les sites débloqués (V1.29) : absent, elle refuse aussi
 #      et sa mise à jour chaque semaine (V1.25).
 systemctl --user link ~/code/homelab/systemd/racine-liste.service
 systemctl --user enable --now ~/code/homelab/systemd/racine-liste.timer
@@ -478,6 +480,7 @@ bash scripts/autoriser.sh exemple.org                # exemple.org et ses sous-d
 bash scripts/verifier-v1.29.sh                       # ne modifie rien
 ```
 - **Le fichier passe avant la liste de blocage**, et la mise à jour de chaque lundi n'y touche pas. Pour rebloquer un site, effacer sa ligne.
+- **Le script dit combien de domaines de la liste il débloque** : `co.uk` en débloquerait plus de 4 000. Si c'est trop, effacer la ligne.
 - **Passer par le script** : avec une ligne illisible, Racine garde l'ancien fichier tant qu'elle tourne, mais ne démarre plus ensuite.
 - **Le site reste bloqué ?** Il mène peut-être à un autre domaine bloqué (un CNAME) : c'est celui-là qu'il faut autoriser. Et le navigateur garde parfois l'ancienne réponse quelques minutes.
 - Le fichier dit quels sites je visite : il reste hors du dépôt. `sauvegarder.sh` ne le copie pas.
