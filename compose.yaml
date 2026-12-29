@@ -230,10 +230,10 @@ services:
       - "./prometheus/sonde.yml:/etc/prometheus/sonde.yml:ro"
       # Ses mesures survivent à « docker compose down ». Le dossier appartient déjà à nobody dans l'image.
       - "prometheus-data:/prometheus"
-    # metrics-http, metrics-kv et metrics-candidatures : il y lit les métriques des apps, et rien d'autre.
     # V1.30 : lancé au démarrage du PC, avant le réseau, il recevrait « search . » de systemd-resolved. Prometheus le
     # comprend, pas le petit wget de son image, dont se servent les vérificateurs.
     dns_search: .
+    # metrics-http, metrics-kv et metrics-candidatures : il y lit les métriques des apps, et rien d'autre.
     networks:
       monitoring:
         ipv4_address: 10.213.37.3
