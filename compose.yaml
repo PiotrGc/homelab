@@ -51,6 +51,7 @@ services:
       - "127.0.0.1:8002:8082"
     # front : ses ports publiés. back : serveur-http. web-candidatures : l'app Candidatures (V1.2).
     # monitoring : Grafana, et Prometheus qui lit ses métriques.
+    dns_search: . # V1.31 : comme prometheus, pour les vérificateurs qui partent de Caddy
     networks:
       front:
       back:
@@ -89,7 +90,7 @@ services:
 
   kv-go:
     <<: *durci
-    image: ghcr.io/piotrgc/kv-go:v1.6@sha256:6d3b3b208c0414732288574d34c2274fa9a83b0b1651fd5ac9afb2f23318e538
+    image: ghcr.io/piotrgc/kv-go:v1.8@sha256:833566d6dd165042ad8b876f65f27060178a966410e43c3e9b87a8ca19efc979
     # Reprend les options par défaut de l'image, avec -maxmemory (128 Mo au lieu de 256) et -metrics-addr.
     # -bind : l'adresse de kv-go dans « default », le réseau de son port publié. Pas 0.0.0.0 depuis la V1.1 :
     # kv-go n'a pas de mot de passe, et Prometheus, sur « metrics-kv », ne doit lire que /metrics.
@@ -121,7 +122,7 @@ services:
   # celle de serveur-http et de Grafana.
   candidatures:
     <<: *durci
-    image: ghcr.io/piotrgc/candidatures:v1.10.0@sha256:e5750e4998c7c852523db8e56cbc1a5ee6b326d5ff7690314af16cdd18758f34
+    image: ghcr.io/piotrgc/candidatures:v1.12.0@sha256:5dfa565cda5577a3e5a541214473bf41c0f775289a8fce1c9e3831be49f62dc9
     # Les options par défaut de l'image, avec des adresses fixes : le site n'écoute que sur web-candidatures
     # (Caddy), les métriques que sur metrics-candidatures (Prometheus), comme kv-go.
     command: ["-db", "/data/candidatures.db", "-fichiers", "/data/fichiers",
@@ -157,7 +158,7 @@ services:
   # ATT&CK), et compte ses détections pour Prometheus, qui alerte. En lecture seule : il n'agit jamais, et n'a aucune sortie.
   sonde:
     <<: *durci
-    image: ghcr.io/piotrgc/sonde:v1.2.0@sha256:d7906746d8ca848af4d09eadac5151ab21a28612922a565a28c1c9829056ba63
+    image: ghcr.io/piotrgc/sonde:v1.4.0@sha256:d936821e03313387df0a86241d1269c09345568687563a94992f8bbe9fca8f44
     command: ["-caddy", "/journaux/caddy/acces.log", "-journald", "/journaux/systeme/journald",
       "-racine", "/journaux/racine/racine.log", "-gardien", "/journaux/systeme/gardien", "-suivre", "-regles", "/regles", "-metriques", "10.213.47.2:9102"]
     volumes:

@@ -75,7 +75,8 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.27** : Sonde v1.2.0 lit le journal du [Gardien](https://github.com/PiotrGc/gardien) : une clé SSH, un service systemd ou un fichier du shell qui change fait sonner le téléphone (`verifier-v1.27.sh`) ; kv-go v1.6, où une petite valeur ne prend plus 1 Kio de mémoire
 - [ ] **V1.28** : `scripts/essai-grenier.sh` essaie [Grenier](https://github.com/PiotrGc/grenier), mon outil de sauvegarde, à côté de la sauvegarde actuelle, sans la remplacer (section 4)
 - [ ] **V1.29** : `scripts/autoriser.sh` débloque un site bloqué à tort par Racine, sans la relancer (`verifier-v1.29.sh`, section 11)
-- [ ] **V1.30** : `autoriser.sh` refuse les noms accentués (en français, `[a-z]` les acceptait, et Racine n'aurait plus démarré) et dit combien de domaines il débloque ; les vérificateurs lisent de nouveau les métriques après un démarrage du PC (`dns_search`)
+- [x] **V1.30** : `autoriser.sh` refuse les noms accentués (en français, `[a-z]` les acceptait, et Racine n'aurait plus démarré) et dit combien de domaines il débloque ; les vérificateurs lisent de nouveau les métriques après un démarrage du PC (`dns_search`)
+- [x] **V1.31** : kv-go v1.8, Candidatures v1.12.0 (le suivi des mails voit aussi les candidatures saisies à la main et les réponses venues d'un autre domaine) et Sonde v1.4.0 (Gardien arrêté, cron, autostart, PAM, `~/.ssh/rc`). Racine reste en v0.7.0, pas encore relancée avec le fichier d'exceptions de la V1.29
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
