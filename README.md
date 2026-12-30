@@ -74,9 +74,10 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.26** : kv-go v1.5, qui réécrit son journal (`BGREWRITEAOF`, ou seul à partir de 64 Mio) : 1000 modifications d'une clé n'en prennent plus qu'une. Le mien est passé de 4,8 Mo à 71 octets, avec les mêmes données
 - [x] **V1.27** : Sonde v1.2.0 lit le journal du [Gardien](https://github.com/PiotrGc/gardien) : une clé SSH, un service systemd ou un fichier du shell qui change fait sonner le téléphone (`verifier-v1.27.sh`) ; kv-go v1.6, où une petite valeur ne prend plus 1 Kio de mémoire
 - [ ] **V1.28** : `scripts/essai-grenier.sh` essaie [Grenier](https://github.com/PiotrGc/grenier), mon outil de sauvegarde, à côté de la sauvegarde actuelle, sans la remplacer (section 4)
-- [ ] **V1.29** : `scripts/autoriser.sh` débloque un site bloqué à tort par Racine, sans la relancer (`verifier-v1.29.sh`, section 11)
+- [x] **V1.29** : `scripts/autoriser.sh` débloque un site bloqué à tort par Racine, sans la relancer (`verifier-v1.29.sh`, section 11)
 - [x] **V1.30** : `autoriser.sh` refuse les noms accentués (en français, `[a-z]` les acceptait, et Racine n'aurait plus démarré) et dit combien de domaines il débloque ; les vérificateurs lisent de nouveau les métriques après un démarrage du PC (`dns_search`)
-- [x] **V1.31** : kv-go v1.8, Candidatures v1.12.0 (le suivi des mails voit aussi les candidatures saisies à la main et les réponses venues d'un autre domaine) et Sonde v1.4.0 (Gardien arrêté, cron, autostart, PAM, `~/.ssh/rc`). Racine reste en v0.7.0, pas encore relancée avec le fichier d'exceptions de la V1.29
+- [x] **V1.31** : kv-go v1.8, Candidatures v1.12.0 (le suivi des mails voit aussi les candidatures saisies à la main et les réponses venues d'un autre domaine) et Sonde v1.4.0 (Gardien arrêté, cron, autostart, PAM, `~/.ssh/rc`)
+- [x] **V1.32** : Racine v0.11.0 : aucune ligne de son journal ne reste plus de 7 jours, et elle joint en IPv6 les serveurs sans IPv4 (si le réseau en a) ; cache de 16 Mo ; le fichier d'exceptions de la V1.29 est en service
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -498,7 +499,7 @@ bash scripts/debrancher.sh             # rend le DNS de la box, même sans Inter
 - **Racine arrêtée = plus de DNS.** C'est voulu : aucune question ne part ailleurs en silence. L'alerte part au bout d'une minute et donne la commande de retour.
 - **Les conteneurs ne passent pas par Racine** : Docker leur donne le DNS de la box, car `systemd-resolved` ne sait pas leur transmettre un serveur sur un autre port que 53.
 - **Sans la liste, Racine refuse de démarrer.** `demarrer.sh` lui en donne alors une d'attente, d'un seul domaine : elle répond, et l'alerte « Racine ne bloque plus rien » réclame la vraie.
-- **Son journal est mon historique de navigation** : il vit dans le volume `journal-racine`, en mémoire (32 Mo, deux fichiers de 10 Mo au plus), et un redémarrage du PC l'efface. Sonde le lit (section 10).
+- **Son journal est mon historique de navigation** : il vit dans le volume `journal-racine`, en mémoire (32 Mo, deux fichiers de 10 Mo au plus, 7 jours au plus), et un redémarrage du PC l'efface. Sonde le lit (section 10).
 - **Contre les fausses réponses**, Racine tire au hasard l'identifiant et le port source de chaque question. En Docker rootless, le paquet ressort par une autre socket : `scripts/port-source.py` mesure que son port reste imprévisible, et `verifier-v1.21.sh` le refait à chaque passage.
 
 ## Architecture
@@ -573,7 +574,7 @@ Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et 
 - **Les heures de l'alerte de relance** sont en UTC (9 h-21 h à Paris en hiver, 10 h-22 h en été) : Prometheus n'a pas de fuseau horaire.
 - **Les messages de ntfy vivent en mémoire** (12 h) : un redémarrage les efface. Les notifications déjà reçues restent sur le téléphone.
 - **Le coffre de secrets** (V1.5) a ses propres limites : un redémarrage du PC qui demande mon mot de passe, `coffre verrouiller` à éviter pendant que le homelab tourne (section 9).
-- **Racine ne vérifie pas les signatures DNSSEC**, et ne parle aux serveurs qu'en IPv4. Une app qui a son propre DNS chiffré, comme certains navigateurs, passe à côté d'elle.
+- **Racine ne vérifie pas les signatures DNSSEC**, et n'essaie l'IPv6 que si un serveur n'a pas d'IPv4 utilisable. Une app qui a son propre DNS chiffré, comme certains navigateurs, passe à côté d'elle.
 - **Racine voit tout venir de la même adresse**, celle de Docker (`10.213.48.128`) : le port publié cache le vrai client. Sans gravité tant que seul le PC l'interroge, mais la règle « rafale de domaines bloqués », qui compte par client, compte donc tout le PC ensemble.
 - **L'alerte « liste vieille » a besoin de mesures de plus de 10 jours**, et Prometheus n'en garde que 15. Après un PC éteint du 10e au 15e jour, elle se tait jusqu'à ce qu'il y en ait de nouveau.
 - **Pas de métriques par conteneur** (cAdvisor) : il lui faudrait le socket de Docker, et souvent `privileged`.

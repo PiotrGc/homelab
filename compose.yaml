@@ -182,12 +182,12 @@ services:
   # partant des serveurs racine, et refuse les domaines de la liste. Le PC ne l'utilise qu'après scripts/brancher.sh.
   racine:
     <<: *durci
-    image: ghcr.io/piotrgc/racine:v0.7.0@sha256:be5effaeb2651015e09f3a2c0067c0b538b2cebc774d17285c9c1594ef1ab5e1
+    image: ghcr.io/piotrgc/racine:v0.11.0@sha256:4727040bc97e9861d074f86eaa6c74a02539fadb6971cc3bb1d49125221265fa
     # -reseau-prive : écouter sur l'IP du conteneur, pas seulement sur 127.0.0.1. Les métriques n'écoutent que pour
     # Prometheus.
     command: ["-ecouter", "10.213.48.2:5300", "-reseau-prive", "-mode", "resoudre",
-      "-bloquer", "/listes/refuses.txt", "-autoriser", "/listes/exceptions.txt", "-journal", "/journal/racine.log",
-      "-metriques", "10.213.49.2:9153"]
+      "-bloquer", "/listes/refuses.txt", "-autoriser", "/listes/exceptions.txt", "-cache", "16",
+      "-journal", "/journal/racine.log", "-metriques", "10.213.49.2:9153"]
     environment:
       # Plafond souple de Go, sous la limite du conteneur : 61 Mo mesurés juste après le chargement de la liste.
       GOMEMLIMIT: 96MiB
