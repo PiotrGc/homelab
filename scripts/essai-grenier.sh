@@ -8,6 +8,7 @@
 #   sur le disque.
 # - La copie restaurée contient les mêmes secrets que la sauvegarde : fermée aux autres comptes, et effacée à la fin.
 # - Le dépôt reste, pour voir ce que coûte la sauvegarde suivante. Pour l'effacer : supprimer son dossier.
+# - Il faut Grenier v0.8.0 ou plus récent (V1.34 : --nom, et le ménage à blanc).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 grenier=${GRENIER:-$HOME/code/grenier/target/release/grenier}
@@ -41,9 +42,12 @@ if [ ! -e "$depot/config" ]; then
 fi
 
 echo "Grenier travaille sur $source (le mot de passe lui est donné tout seul)."
-lancer sauvegarder "$depot" "$source"
+# Un même nom pour toutes : chaque sauvegarde a son dossier daté, et le ménage les compterait sinon une par une.
+lancer sauvegarder "$depot" "$source" --nom homelab
 lancer verifier "$depot"
 lancer restaurer "$depot" derniere "$retour/copie"
 diff -r "$source" "$retour/copie" || { echo "La copie restaurée est DIFFÉRENTE de la sauvegarde." >&2; exit 1; }
+# À blanc : montre ce qui serait en trop en gardant les 7 dernières. N'efface rien sans --effacer.
+lancer menage "$depot" 7
 
 echo "Essai réussi en $SECONDS s : la copie restaurée est identique. Sauvegarde : $(du -sh "$source" | cut -f1) ; dépôt entier : $(du -sh "$depot" | cut -f1)."

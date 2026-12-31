@@ -104,6 +104,7 @@ En service sur mon PC depuis le 04/12/2026, date de la première reconstruction 
 - [x] **V1.31** : kv-go v1.8, Candidatures v1.12.0 (le suivi des mails voit aussi les candidatures saisies à la main et les réponses venues d'un autre domaine) et Sonde v1.4.0 (Gardien arrêté, cron, autostart, PAM, `~/.ssh/rc`)
 - [x] **V1.32** : Racine v0.11.0 : aucune ligne de son journal ne reste plus de 7 jours, et elle joint en IPv6 les serveurs sans IPv4 (si le réseau en a) ; cache de 16 Mo ; le fichier d'exceptions de la V1.29 est en service
 - [x] **V1.33** : ce README remis à jour (services, versions, schémas) ; GitHub Actions refuse un tableau des versions différent de `compose.yaml`
+- [x] **V1.34** : l'essai de Grenier (v0.8.0) range toutes les sauvegardes sous le même nom, et montre celles qui seraient en trop
 
 </details>
 
@@ -238,10 +239,10 @@ bash scripts/copier-dehors.sh /run/media/$USER/<clé>     # la dernière sauvega
 - Vérifier une copie plus tard, sans rien restaurer : `age -d homelab-<date>.tar.age | tar -tf -` (une copie abîmée ou coupée donne une erreur).
 
 ### L'essai de Grenier (V1.28)
-[Grenier](https://github.com/PiotrGc/grenier) coupe les fichiers en blocs, ne range chaque bloc qu'une fois et chiffre tout. Le script lui donne la dernière sauvegarde, relit son dépôt, restaure la copie à côté et la compare à l'originale.
+[Grenier](https://github.com/PiotrGc/grenier) coupe les fichiers en blocs, ne range chaque bloc qu'une fois et chiffre tout. Le script lui donne la dernière sauvegarde, relit son dépôt, restaure la copie à côté et la compare à l'originale. Il montre enfin, sans rien effacer, les sauvegardes qui seraient en trop en gardant les 7 dernières.
 
 ```sh
-cd ~/code/grenier && bash scripts/conteneur.sh cargo build --release --locked   # une fois : construit le programme
+cd ~/code/grenier && bash scripts/conteneur.sh cargo build --release --locked   # construit le programme (v0.8.0 au moins)
 cd ~/code/homelab && bash scripts/essai-grenier.sh                              # demande le mot de passe du dépôt
 ```
 
