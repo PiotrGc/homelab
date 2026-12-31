@@ -12,6 +12,9 @@ cd "$(dirname "$0")/.."
 command -v coffre >/dev/null || { echo "coffre n'est pas installé (voir ~/code/coffre/README.md, « Installer »)." >&2; exit 1; }
 [ -n "${COFFRE_FICHIER:-}" ] || { echo "COFFRE_FICHIER n'est pas posée : export COFFRE_FICHIER=$PWD/secrets/coffre.chiffre" >&2; exit 1; }
 
+# V1.37 : Alertmanager tourne déjà ? Alors les alertes partaient : rien à redire à Sonde à la fin.
+alertes_en_marche=$(docker ps -q --filter name=homelab-alertmanager-1)
+
 # Pas de « coffre verrouiller » avant : essai V1.5, Docker ne crée jamais de dossier vide à la place d'un secret
 # absent (Compose monte les secrets en « --mount », qui refuse un chemin absent), et deverrouiller remplace les
 # fichiers déjà là.
@@ -69,4 +72,15 @@ fi
 if [ "$code" != "200" ]; then
   echo "Jeton de vigie $code ou refusé par Grafana : je le recrée."
   bash scripts/creer-jeton-vigie.sh || echo "Jeton de vigie non recréé : relancer bash scripts/creer-jeton-vigie.sh" >&2
+fi
+
+# V1.37 : ce que le Gardien a dit avant ce script (un fichier changé PC éteint, par exemple) n'a pu alerter personne.
+# Prometheus doit avoir lu Sonde avant, sinon il ne voit pas son compteur monter : 40 s de marche suffisent.
+if [ -z "$alertes_en_marche" ]; then
+  for _ in $(seq 40); do
+    depart=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' homelab-sonde-1)" +%s) || break
+    [ $(($(date +%s) - depart)) -ge 40 ] && break
+    sleep 1
+  done
+  python3 -I scripts/renvoyer-gardien.py || echo "Gardien : changements d'avant « lab » non redonnés à Sonde." >&2
 fi

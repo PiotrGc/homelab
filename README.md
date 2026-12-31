@@ -59,7 +59,7 @@ Ce dépôt ne contient que la configuration. GitHub Actions la vérifie à chaqu
 - Une sauvegarde ne vaut que si on a testé la restauration. La reconstruction depuis zéro a trouvé un vrai bug : node-exporter prenait parfois l'adresse fixe de Caddy. Je l'ai corrigé avec `ip_range`.
 
 ## État
-En service sur mon PC depuis le 04/12/2026, date de la première reconstruction complète depuis une sauvegarde (section 5). `scripts/verifier-tout.sh` contrôle ce qui tourne : 16 vérificateurs, 0 échec le 31/12/2026, après un redémarrage du PC.
+En service sur mon PC depuis le 04/12/2026, date de la première reconstruction complète depuis une sauvegarde (section 5). `scripts/verifier-tout.sh` contrôle ce qui tourne : 18 vérificateurs, 0 échec le 31/12/2026.
 
 <details>
 <summary>L'historique, version par version</summary>
@@ -108,6 +108,7 @@ En service sur mon PC depuis le 04/12/2026, date de la première reconstruction 
 - [x] **V1.34** : l'essai de Grenier (v0.8.0) range toutes les sauvegardes sous le même nom, et montre celles qui seraient en trop
 - [x] **V1.35** : Sonde v1.5.0 comprend le signe de vie du Gardien, et une alerte part s'il se tait (`SondeGardienMuet`)
 - [x] **V1.36** : [Portier](https://github.com/PiotrGc/portier) v0.4.0, mon reverse proxy, à l'essai à côté de Caddy sur `127.0.0.1:8003` ; `verifier-v1.36.sh` compare leurs réponses, service par service (section 12)
+- [x] **V1.37** : un fichier sensible changé PC éteint fait enfin sonner le téléphone, au premier `demarrer.sh` (`scripts/renvoyer-gardien.py`, `verifier-v1.37.sh`)
 
 </details>
 
@@ -476,7 +477,8 @@ Voir ce qui a été détecté, avec l'adresse et la page : `docker compose logs 
 - **Un tunnel DNS** (V1.22) : 20 longs noms différents sous un même domaine en 5 minutes, comme un programme qui sort un fichier par morceaux. Le nom qui déclenche va dans la sortie de Sonde, donc sur le disque (`docker compose logs`) ; les autres noms, jamais.
 - **Si le Gardien se tait** (V1.35) : il écrit un signe de vie toutes les 5 minutes. Après 11 minutes de silence, l'alerte « Le Gardien ne dit plus rien » part.
 - **Si Racine s'arrête**, Sonde continue et l'attend. L'alerte `RacineTombee` prévient, pas `SondeAveugle` : le fichier est toujours là.
-- **Un fichier changé pendant que Sonde ou le relais est arrêté n'alerte pas** (essayé) : le tube ne garde rien. C'est aussi le cas au démarrage du PC, avant que Sonde lise le tube. Rien n'est perdu pour autant : le Gardien l'a dans son journal, et `systemctl --user restart gardien` renvoie à Sonde tout ce qui diffère encore de sa référence.
+- **Un fichier changé pendant que Sonde ou le relais est arrêté n'alerte pas** (essayé) : le tube ne garde rien. Rien n'est perdu pour autant : le Gardien l'a dans son journal, et `systemctl --user restart gardien` renvoie à Sonde tout ce qui diffère encore de sa référence.
+- **Un fichier changé PC éteint** (depuis Windows, par exemple) alerte au premier `demarrer.sh` (V1.37). Le Gardien le dit dès le démarrage, avant que la chaîne d'alerte marche : `scripts/renvoyer-gardien.py` redonne alors ses lignes à Sonde, une seule fois par changement. Sans `demarrer.sh`, pas d'alerte.
 - **Après un changement voulu** (un service installé, `.zshrc` modifié), l'alerte part aussi. Refaire ensuite la référence : `bash ~/code/gardien/scripts/reference.sh` montre ce qui a changé et demande un « oui ».
 - **Enlever le relais du Gardien** : retirer `-gardien` et son chemin de `compose.yaml`, puis `docker compose up -d sonde`, puis `systemctl --user disable --now sonde-gardien.service`. Dans l'autre ordre, l'alerte « Sonde ne voit plus gardien » part.
 - **Mes propres gestes alertent aussi** : `sudo -s` ou trois mots de passe faux envoient une notification. C'est voulu.
