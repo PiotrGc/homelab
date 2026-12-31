@@ -158,7 +158,7 @@ services:
   # ATT&CK), et compte ses détections pour Prometheus, qui alerte. En lecture seule : il n'agit jamais, et n'a aucune sortie.
   sonde:
     <<: *durci
-    image: ghcr.io/piotrgc/sonde:v1.4.0@sha256:d936821e03313387df0a86241d1269c09345568687563a94992f8bbe9fca8f44
+    image: ghcr.io/piotrgc/sonde:v1.5.0@sha256:344c495083576e4fa8ef8cfd27b33cf344d7d8f1b02f9f5cba3f0c3d515c2bbf
     command: ["-caddy", "/journaux/caddy/acces.log", "-journald", "/journaux/systeme/journald",
       "-racine", "/journaux/racine/racine.log", "-gardien", "/journaux/systeme/gardien", "-suivre", "-regles", "/regles", "-metriques", "10.213.47.2:9102"]
     volumes:

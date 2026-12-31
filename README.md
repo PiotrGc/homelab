@@ -34,7 +34,7 @@ Mes projets, codés from scratch, chacun dans son dépôt avec son `Dockerfile` 
 | [kv-go](https://github.com/PiotrGc/kv-go) | `v1.8` | serveur clé-valeur en Go, compatible avec le protocole Redis |
 | [candidatures](https://github.com/PiotrGc/candidatures) | `v1.12.0` | app web en Go et SQLite : le suivi de mes candidatures |
 | [racine](https://github.com/PiotrGc/racine) | `v0.11.0` | résolveur DNS filtrant en Go : celui de mon PC depuis le 27/12/2026 |
-| [sonde](https://github.com/PiotrGc/sonde) | `v1.4.0` | mini-SIEM en Go : règles Sigma sur les journaux, alerte sur le téléphone |
+| [sonde](https://github.com/PiotrGc/sonde) | `v1.5.0` | mini-SIEM en Go : règles Sigma sur les journaux, alerte sur le téléphone |
 
 Autour d'eux :
 
@@ -105,6 +105,7 @@ En service sur mon PC depuis le 04/12/2026, date de la première reconstruction 
 - [x] **V1.32** : Racine v0.11.0 : aucune ligne de son journal ne reste plus de 7 jours, et elle joint en IPv6 les serveurs sans IPv4 (si le réseau en a) ; cache de 16 Mo ; le fichier d'exceptions de la V1.29 est en service
 - [x] **V1.33** : ce README remis à jour (services, versions, schémas) ; GitHub Actions refuse un tableau des versions différent de `compose.yaml`
 - [x] **V1.34** : l'essai de Grenier (v0.8.0) range toutes les sauvegardes sous le même nom, et montre celles qui seraient en trop
+- [x] **V1.35** : Sonde v1.5.0 comprend le signe de vie du Gardien, et une alerte part s'il se tait (`SondeGardienMuet`)
 
 </details>
 
@@ -471,6 +472,7 @@ Voir ce qui a été détecté, avec l'adresse et la page : `docker compose logs 
 
 - **Si `sonde-journal` s'arrête**, Sonde ne voit plus le système : l'alerte « Sonde ne voit plus journald » part au bout de 2 minutes.
 - **Un tunnel DNS** (V1.22) : 20 longs noms différents sous un même domaine en 5 minutes, comme un programme qui sort un fichier par morceaux. Le nom qui déclenche va dans la sortie de Sonde, donc sur le disque (`docker compose logs`) ; les autres noms, jamais.
+- **Si le Gardien se tait** (V1.35) : il écrit un signe de vie toutes les 5 minutes. Après 11 minutes de silence, l'alerte « Le Gardien ne dit plus rien » part.
 - **Si Racine s'arrête**, Sonde continue et l'attend. L'alerte `RacineTombee` prévient, pas `SondeAveugle` : le fichier est toujours là.
 - **Un fichier changé pendant que Sonde ou le relais est arrêté n'alerte pas** (essayé) : le tube ne garde rien. C'est aussi le cas au démarrage du PC, avant que Sonde lise le tube. Rien n'est perdu pour autant : le Gardien l'a dans son journal, et `systemctl --user restart gardien` renvoie à Sonde tout ce qui diffère encore de sa référence.
 - **Après un changement voulu** (un service installé, `.zshrc` modifié), l'alerte part aussi. Refaire ensuite la référence : `bash ~/code/gardien/scripts/reference.sh` montre ce qui a changé et demande un « oui ».
