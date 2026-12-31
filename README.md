@@ -35,6 +35,7 @@ Mes projets, codés from scratch, chacun dans son dépôt avec son `Dockerfile` 
 | [candidatures](https://github.com/PiotrGc/candidatures) | `v1.12.0` | app web en Go et SQLite : le suivi de mes candidatures |
 | [racine](https://github.com/PiotrGc/racine) | `v0.11.0` | résolveur DNS filtrant en Go : celui de mon PC depuis le 27/12/2026 |
 | [sonde](https://github.com/PiotrGc/sonde) | `v1.5.0` | mini-SIEM en Go : règles Sigma sur les journaux, alerte sur le téléphone |
+| [portier](https://github.com/PiotrGc/portier) | `v0.4.0` | reverse proxy en Go, à l'essai à côté de Caddy, sur un port local |
 
 Autour d'eux :
 
@@ -106,6 +107,7 @@ En service sur mon PC depuis le 04/12/2026, date de la première reconstruction 
 - [x] **V1.33** : ce README remis à jour (services, versions, schémas) ; GitHub Actions refuse un tableau des versions différent de `compose.yaml`
 - [x] **V1.34** : l'essai de Grenier (v0.8.0) range toutes les sauvegardes sous le même nom, et montre celles qui seraient en trop
 - [x] **V1.35** : Sonde v1.5.0 comprend le signe de vie du Gardien, et une alerte part s'il se tait (`SondeGardienMuet`)
+- [x] **V1.36** : [Portier](https://github.com/PiotrGc/portier) v0.4.0, mon reverse proxy, à l'essai à côté de Caddy sur `127.0.0.1:8003` ; `verifier-v1.36.sh` compare leurs réponses, service par service (section 12)
 
 </details>
 
@@ -533,6 +535,18 @@ bash scripts/debrancher.sh             # rend le DNS de la box, même sans Inter
 - **Son journal est mon historique de navigation** : il vit dans le volume `journal-racine`, en mémoire (32 Mo, deux fichiers de 10 Mo au plus, 7 jours au plus), et un redémarrage du PC l'efface. Sonde le lit (section 10).
 - **Contre les fausses réponses**, Racine tire au hasard l'identifiant et le port source de chaque question. En Docker rootless, le paquet ressort par une autre socket : `scripts/port-source.py` mesure que son port reste imprévisible, et `verifier-v1.21.sh` le refait à chaque passage.
 
+## 12. Portier, mon reverse proxy, à l'essai (V1.36)
+[Portier](https://github.com/PiotrGc/portier) joint les mêmes services que Caddy, sur un port à lui : `http://notes.localhost:8003/` (et `/grafana/`), `http://candidatures.localhost:8003/` et `http://alertes.localhost:8003/`. **Caddy reste la vraie porte d'entrée** : Tailscale ne passe que par lui.
+
+```sh
+docker compose up -d --no-deps portier
+bash scripts/verifier-v1.36.sh   # pose les mêmes questions à Caddy et à Portier ; n'envoie aucun mot de passe
+docker compose rm -sf portier    # pour l'enlever ; puis retirer sa cible de prometheus/prometheus.yml, sinon une alerte part
+```
+
+- **Pas de WebSocket** : Grafana marche, mais ses mises à jour en direct (« Live ») échouent et laissent des 400 dans le journal de Portier.
+- **Sonde ne lit pas son journal** (volume `journal-portier`, en mémoire). Seuls les programmes du PC peuvent le joindre.
+
 ## Architecture
 ```mermaid
 flowchart LR
@@ -558,6 +572,8 @@ flowchart LR
     pc["le PC, par systemd-resolved"] -- "127.0.0.1:5300" --> racine["Racine"]
     racine -- "sortie-racine" --> dns["serveurs DNS, depuis la racine"]
     prom -- "metrics-racine :9153" --> racine
+    nav["navigateur du PC"] -- "127.0.0.1:8003" --> portier["Portier (à l'essai)"]
+    portier -. "les mêmes services que Caddy" .-> http
     racine -. "journal-racine (mémoire)" .-> sonde
     prom -- "alertes" --> am["Alertmanager"]
     am -- "notifications" --> ntfy["ntfy"]
@@ -571,7 +587,7 @@ flowchart LR
     ghcr -- "version épinglée" --> kv
 ```
 
-Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et serveur-http, interne), `monitoring` (Caddy, Prometheus, node-exporter, Grafana, interne), `default` (kv-go seul), et depuis la V1.1 un réseau interne par app pour ses métriques : `metrics-http` (Prometheus et serveur-http) et `metrics-kv` (Prometheus et kv-go). Depuis la V1.2, l'app Candidatures a les deux siens, internes : `web-candidatures` (avec Caddy) et `metrics-candidatures` (avec Prometheus). ntfy et Alertmanager (V1.4) ont `alertes`, `notifications` et `web-ntfy`, internes, et ntfy seul `sortie-ntfy`. Sonde (V1.17) n'a que `metrics-sonde`, interne. Racine (V1.21) a sa sortie à elle, `sortie-racine`, et `metrics-racine`, interne. Tout ce qui est publié l'est sur `127.0.0.1`.
+Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et serveur-http, interne), `monitoring` (Caddy, Prometheus, node-exporter, Grafana, interne), `default` (kv-go seul), et depuis la V1.1 un réseau interne par app pour ses métriques : `metrics-http` (Prometheus et serveur-http) et `metrics-kv` (Prometheus et kv-go). Depuis la V1.2, l'app Candidatures a les deux siens, internes : `web-candidatures` (avec Caddy) et `metrics-candidatures` (avec Prometheus). ntfy et Alertmanager (V1.4) ont `alertes`, `notifications` et `web-ntfy`, internes, et ntfy seul `sortie-ntfy`. Sonde (V1.17) n'a que `metrics-sonde`, interne. Racine (V1.21) a sa sortie à elle, `sortie-racine`, et `metrics-racine`, interne. Portier (V1.36) a son entrée, `web-portier`, et rejoint les réseaux des services que Caddy sert. Tout ce qui est publié l'est sur `127.0.0.1`.
 
 ## Choix de sécurité
 - **Caddy croit l'en-tête `X-Forwarded-For`** (V1.17), mais seulement s'il vient d'une adresse privée. Ses ports ne sont que sur `127.0.0.1` : seuls Tailscale et les programmes du PC le joignent. Un programme du PC pourrait donc mentir sur son adresse dans le journal ; un client du téléphone, non.

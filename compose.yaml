@@ -63,6 +63,30 @@ services:
     mem_limit: 128m
     memswap_limit: 128m
 
+  # V1.36 : Portier, mon reverse proxy, à l'essai à côté de Caddy. Il joint les mêmes services, sur un port local à lui,
+  # jamais relayé par Tailscale. Rien ne dépend de lui : pour l'enlever, « docker compose rm -sf portier », puis sa
+  # cible dans prometheus/prometheus.yml.
+  portier:
+    <<: *durci
+    image: ghcr.io/piotrgc/portier:v0.4.0@sha256:ff1d1f3eb548a0f3262de74ade7ba633eabd6d7a6c100e012def2671d34d99da
+    volumes:
+      - "./portier/portier.json:/etc/portier/portier.json:ro"
+      - "journal-portier:/journal"
+    ports:
+      # http://notes.localhost:8003/ (et /grafana/), http://candidatures.localhost:8003/, http://alertes.localhost:8003/
+      - "127.0.0.1:8003:8080"
+    networks:
+      # Adresses fixes : il n'écoute que sur elles (portier/portier.json), le site d'un côté, les métriques de l'autre.
+      web-portier:
+        ipv4_address: 10.213.50.2
+      monitoring:
+        ipv4_address: 10.213.37.4
+      back:
+      web-candidatures:
+      web-ntfy:
+    mem_limit: 128m
+    memswap_limit: 128m
+
   serveur-http:
     <<: *durci
     # Version précise, jamais « latest », et épinglée par digest comme les autres images. La v1.2 ajoute les
@@ -493,6 +517,13 @@ networks:
         - subnet: 10.213.49.0/24
           ip_range: 10.213.49.128/25
 
+  # V1.36 : l'entrée de Portier, et de lui seul. PAS « internal », sinon Docker ne publierait pas son port.
+  web-portier:
+    ipam:
+      config:
+        - subnet: 10.213.50.0/24
+          ip_range: 10.213.50.128/25
+
 volumes:
   # V1.17 : le journal d'accès de Caddy, partagé avec Sonde. En mémoire (tmpfs), à nobody : les adresses et les pages
   # visitées ne vont pas sur le disque par ce chemin, et un redémarrage du PC l'efface.
@@ -505,6 +536,13 @@ volumes:
   # V1.21 : le journal de Racine, que Sonde lit depuis la V1.22. C'est la liste des sites que je visite : en mémoire
   # comme le précédent, jamais sur le disque. Racine garde deux fichiers de 10 Mo au plus.
   journal-racine:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=65534,gid=65534,mode=0750,size=32m"
+  # V1.36 : le journal d'accès de Portier, en mémoire lui aussi (deux fichiers de 10 Mo au plus). Sonde ne le lit pas.
+  journal-portier:
     driver: local
     driver_opts:
       type: tmpfs

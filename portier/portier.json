@@ -1,0 +1,16 @@
+{
+  "ecouter": "10.213.50.2:8080",
+  "reseau_prive": true,
+  "metriques": "10.213.37.4:9180",
+  "journal": "/journal/acces.log",
+  "sites": {
+    "notes.localhost": {
+      "vers": "serveur-http:8080", "corps_max_ko": 1024, "simultanees_max": 8, "sans_cookies": ["__Host-session"],
+      "chemins": {
+        "/grafana/": { "vers": "grafana:3000", "corps_max_ko": 1024, "sans_basic": true, "sante": "/api/health" }
+      }
+    },
+    "candidatures.localhost": { "vers": "candidatures:8080", "corps_max_ko": 11264 },
+    "alertes.localhost": { "vers": "ntfy:8080", "corps_max_ko": 64, "silence_s": 3600, "sante": "/v1/health" }
+  }
+}

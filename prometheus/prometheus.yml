@@ -59,3 +59,8 @@ scrape_configs:
   - job_name: racine
     static_configs:
       - targets: ["racine:9153"]
+
+  # V1.36 : Portier, mon reverse proxy à l'essai, sur « monitoring » comme Caddy. Des nombres par site, jamais une URL.
+  - job_name: portier
+    static_configs:
+      - targets: ["portier:9180"]
