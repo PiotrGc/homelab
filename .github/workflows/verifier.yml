@@ -36,6 +36,11 @@ jobs:
         run: |
           docker compose config --quiet
           if grep -E '^ *image:' compose.yaml | grep -vE '@sha256:[0-9a-f]{64}$'; then echo "Image sans digest."; exit 1; fi
+      - name: Les versions du README sont celles de compose.yaml
+        run: |
+          sed -nE 's#^ *image: ([^ ]*/)?([^/:]+):([^@]+)@.*#\2 \3#p' compose.yaml | sort -u | while read -r nom version; do
+            grep -E "^\| \[?$nom[] ]" README.md | grep -qF "\`$version\`" || { echo "README : $nom n'est pas en $version."; exit 1; }
+          done
       - name: Caddy, Prometheus (et le test de ses alertes), Alertmanager
         run: |
           image() { sed -n "s|^ *image: \\($1:.*\\)\$|\\1|p" compose.yaml; }

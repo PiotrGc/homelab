@@ -13,7 +13,9 @@ flowchart LR
     prom --> kv["kv-go"]
     caddy -. "journal d'accès" .-> sonde["Sonde<br/>mini-SIEM"]
     prom --> sonde
-    pc["le PC"] -. "DNS (pas encore branché)" .-> racine["Racine<br/>résolveur DNS filtrant"]
+    pc["le PC"] -- "DNS" --> racine["Racine<br/>résolveur DNS filtrant"]
+    gardien["Gardien<br/>fichiers sensibles du PC"] -.-> sonde
+    racine -.-> sonde
     prom --> racine
     prom --> am["Alertmanager"]
     am --> ntfy
@@ -23,20 +25,43 @@ flowchart LR
 
 Le schéma complet, avec les réseaux Docker et les ports, est dans la section « Architecture ».
 
+## Ce qui tourne
+Mes projets, codés from scratch, chacun dans son dépôt avec son `Dockerfile` :
+
+| Service | Version | Rôle |
+|---|---|---|
+| [serveur-http](https://github.com/PiotrGc/serveur-http) | `v1.2.1` | serveur HTTP/1.1 en Go, sans `net/http` : partage un dossier |
+| [kv-go](https://github.com/PiotrGc/kv-go) | `v1.8` | serveur clé-valeur en Go, compatible avec le protocole Redis |
+| [candidatures](https://github.com/PiotrGc/candidatures) | `v1.12.0` | app web en Go et SQLite : le suivi de mes candidatures |
+| [racine](https://github.com/PiotrGc/racine) | `v0.11.0` | résolveur DNS filtrant en Go : celui de mon PC depuis le 27/12/2026 |
+| [sonde](https://github.com/PiotrGc/sonde) | `v1.4.0` | mini-SIEM en Go : règles Sigma sur les journaux, alerte sur le téléphone |
+
+Autour d'eux :
+
+| Service | Version | Rôle |
+|---|---|---|
+| caddy | `2.11.9-alpine` | reverse proxy, seule porte d'entrée HTTP |
+| prometheus | `v3.17.0` | mesures et règles d'alerte |
+| node-exporter | `v1.13.1` | mesures du PC |
+| grafana | `13.3.4` | tableaux de bord |
+| alertmanager | `v0.35.1-distroless` | regroupe les alertes et les envoie à ntfy |
+| ntfy | `v2.39.0` | notifications sur le téléphone |
+
+Sur le PC, hors de Docker : [coffre](https://github.com/PiotrGc/coffre) (les secrets, en Rust), [Gardien](https://github.com/PiotrGc/gardien) (les fichiers sensibles qui changent) et [vigie](https://github.com/PiotrGc/vigie) (le tableau de bord du terminal).
+
+Ce dépôt ne contient que la configuration. GitHub Actions la vérifie à chaque push : scripts, `compose.yaml`, Caddy, Prometheus et ses alertes, Alertmanager.
+
 ## Ce que j'ai appris
 - Faire tourner Docker sans root, séparer les services sur des réseaux internes, et épingler chaque image par version ou par digest.
 - Joindre mes services depuis le téléphone avec un reverse proxy et un VPN, sans exposer quoi que ce soit sur Internet.
 - Superviser : Prometheus, Grafana, puis Alertmanager et ntfy pour être prévenu. Aucune donnée des clients n'entre dans les étiquettes des métriques, sinon un client pourrait faire tomber Prometheus.
 - Une sauvegarde ne vaut que si on a testé la restauration. La reconstruction depuis zéro a trouvé un vrai bug : node-exporter prenait parfois l'adresse fixe de Caddy. Je l'ai corrigé avec `ip_range`.
 
-Mon homelab Docker, sur mon PC sous Arch Linux. Il héberge mes projets d'infrastructure codés from scratch, [serveur-http](https://github.com/PiotrGc/serveur-http) (un serveur HTTP/1.1 en Go sans `net/http`) et [kv-go](https://github.com/PiotrGc/kv-go) (un serveur clé-valeur compatible avec le protocole Redis), et mon app [Candidatures](https://github.com/PiotrGc/candidatures). Il les surveille, et je peux les joindre depuis mon téléphone sans ouvrir aucun port sur ma box.
-
-Ce dépôt ne contient que la configuration : `compose.yaml`, `Caddyfile`, la config de Prometheus et de Grafana. Le code et le `Dockerfile` de chaque app vivent dans leur propre dépôt.
-
-Projet d'apprentissage, pour maîtriser les outils du cloud : conteneurs, réseau, reverse proxy, CI/CD, monitoring, VPN.
-
 ## État
-Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une reconstruction complète depuis une sauvegarde a été testée (section 5). La V1.1 (les métriques des apps) a été ajoutée et validée le 05/12/2026. Depuis, il a reçu l'app Candidatures, les alertes sur le téléphone, le coffre de secrets et l'accès pour vigie (V1.2 à V1.7, jusqu'au 17/12/2026).
+En service sur mon PC depuis le 04/12/2026, date de la première reconstruction complète depuis une sauvegarde (section 5). `scripts/verifier-tout.sh` contrôle ce qui tourne : 16 vérificateurs, 0 échec le 31/12/2026, après un redémarrage du PC.
+
+<details>
+<summary>L'historique, version par version</summary>
 
 - [x] **V0.0** : Docker en mode rootless sur Arch
 - [x] **V0.1** : serveur-http dans une image `scratch` durcie (non root, système de fichiers en lecture seule, aucune capacité Linux)
@@ -66,7 +91,7 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.18** : l'app Candidatures v1.8.0, installable sur l'iPhone et le PC ; kv-go v1.4, dont le journal en panne se voit dans Prometheus et alerte (`JournalKvGoEnPanne`) ; Sonde v1.0.0 (`verifier-v1.18.sh`)
 - [x] **V1.19** : maintenance : ntfy v2.39.0, version de sécurité (un modèle de message pouvait faire tomber le serveur ; Go 1.27.5) ; aucun réglage à changer (`verifier-tout.sh` : 0 échec le 25/12/2026)
 - [x] **V1.20** : maintenance : Grafana 13.3.4 et Prometheus v3.17.0, versions de sécurité ; Grafana n'essaie plus de télécharger des plugins au démarrage ; `verifier-v1.11.sh` lit toutes les versions dans `compose.yaml` ; `verifier-v1.2.sh`, `verifier-v1.4.sh` et `verifier-v1.8.sh` ne passent plus de secret en argument d'une commande ; `restaurer.sh` montre l'erreur de Compose au lieu de s'arrêter sans rien dire (déployée le 25/12/2026)
-- [x] **V1.21** : [Racine](https://github.com/PiotrGc/racine) v0.7.0, mon résolveur DNS filtrant, sur `127.0.0.1:5300`, avec ses alertes, son tableau et son journal en mémoire (section 11) ; `scripts/brancher.sh` et `scripts/debrancher.sh` sont prêts, **le PC n'est pas encore branché dessus** ; les vérificateurs v0.5, v1.1 et v1.4 lisent les cibles et les règles attendues dans les fichiers du dépôt
+- [x] **V1.21** : [Racine](https://github.com/PiotrGc/racine) v0.7.0, mon résolveur DNS filtrant, sur `127.0.0.1:5300`, avec ses alertes, son tableau et son journal en mémoire (section 11) ; `scripts/brancher.sh` et `scripts/debrancher.sh` (le PC est branché dessus depuis le 27/12/2026) ; les vérificateurs v0.5, v1.1 et v1.4 lisent les cibles et les règles attendues dans les fichiers du dépôt
 - [x] **V1.22** : Sonde v1.1.0 lit le journal de Racine : une fuite de données cachée dans des questions DNS fait sonner le téléphone (`verifier-v1.22.sh`)
 - [x] **V1.23** : l'app Candidatures v1.10.0 : le texte d'une réponse s'affiche sur la fiche, lu dans Gmail à l'ouverture et jamais gardé (la v1.9.0, entre-temps, avait apporté le suivi automatique des mails)
 - [x] **V1.24** : maintenance : GitHub Actions vérifie à chaque push les scripts, `compose.yaml`, la config de Caddy, de Prometheus et d'Alertmanager, et le test des alertes (`.github/workflows/verifier.yml`) ; `verifier-v1.2.sh` encode le mot de passe avant de l'envoyer
@@ -78,6 +103,9 @@ Terminé le 04/12/2026 : toutes les versions sont validées sous Arch, et une re
 - [x] **V1.30** : `autoriser.sh` refuse les noms accentués (en français, `[a-z]` les acceptait, et Racine n'aurait plus démarré) et dit combien de domaines il débloque ; les vérificateurs lisent de nouveau les métriques après un démarrage du PC (`dns_search`)
 - [x] **V1.31** : kv-go v1.8, Candidatures v1.12.0 (le suivi des mails voit aussi les candidatures saisies à la main et les réponses venues d'un autre domaine) et Sonde v1.4.0 (Gardien arrêté, cron, autostart, PAM, `~/.ssh/rc`)
 - [x] **V1.32** : Racine v0.11.0 : aucune ligne de son journal ne reste plus de 7 jours, et elle joint en IPv6 les serveurs sans IPv4 (si le réseau en a) ; cache de 16 Mo ; le fichier d'exceptions de la V1.29 est en service
+- [x] **V1.33** : ce README remis à jour (services, versions, schémas) ; GitHub Actions refuse un tableau des versions différent de `compose.yaml`
+
+</details>
 
 ## 1. Installer Docker en mode rootless (Arch Linux)
 Le démon Docker tourne avec mon utilisateur, pas en root. Je ne m'ajoute **pas** au groupe `docker` : y être revient à être root sans mot de passe.
@@ -441,7 +469,7 @@ bash scripts/verifier-v1.27.sh --temoin    # un faux service systemd, jamais lan
 Voir ce qui a été détecté, avec l'adresse et la page : `docker compose logs sonde`.
 
 - **Si `sonde-journal` s'arrête**, Sonde ne voit plus le système : l'alerte « Sonde ne voit plus journald » part au bout de 2 minutes.
-- **Un tunnel DNS** (V1.22) : 20 longs noms différents sous un même domaine en 5 minutes, comme un programme qui sort un fichier par morceaux. Le nom qui déclenche va dans la sortie de Sonde, donc sur le disque (`docker compose logs`) ; les autres noms, jamais. Tant que le PC n'est pas branché sur Racine, Sonde n'y voit que les essais.
+- **Un tunnel DNS** (V1.22) : 20 longs noms différents sous un même domaine en 5 minutes, comme un programme qui sort un fichier par morceaux. Le nom qui déclenche va dans la sortie de Sonde, donc sur le disque (`docker compose logs`) ; les autres noms, jamais.
 - **Si Racine s'arrête**, Sonde continue et l'attend. L'alerte `RacineTombee` prévient, pas `SondeAveugle` : le fichier est toujours là.
 - **Un fichier changé pendant que Sonde ou le relais est arrêté n'alerte pas** (essayé) : le tube ne garde rien. C'est aussi le cas au démarrage du PC, avant que Sonde lise le tube. Rien n'est perdu pour autant : le Gardien l'a dans son journal, et `systemctl --user restart gardien` renvoie à Sonde tout ce qui diffère encore de sa référence.
 - **Après un changement voulu** (un service installé, `.zshrc` modifié), l'alerte part aussi. Refaire ensuite la référence : `bash ~/code/gardien/scripts/reference.sh` montre ce qui a changé et demande un « oui ».
@@ -524,7 +552,7 @@ flowchart LR
     caddy -. "journal-caddy (mémoire)" .-> sonde
     jctl["journalctl (sur le PC)"] -. "tube nommé" .-> sonde
     gardien["Gardien (sur le PC)"] -. "tube nommé" .-> sonde
-    pc["le PC (pas encore branché)"] -. "127.0.0.1:5300" .-> racine["Racine"]
+    pc["le PC, par systemd-resolved"] -- "127.0.0.1:5300" --> racine["Racine"]
     racine -- "sortie-racine" --> dns["serveurs DNS, depuis la racine"]
     prom -- "metrics-racine :9153" --> racine
     racine -. "journal-racine (mémoire)" .-> sonde
@@ -540,7 +568,7 @@ flowchart LR
     ghcr -- "version épinglée" --> kv
 ```
 
-Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et serveur-http, interne), `monitoring` (Caddy, Prometheus, node-exporter, Grafana, interne), `default` (kv-go seul), et depuis la V1.1 un réseau interne par app pour ses métriques : `metrics-http` (Prometheus et serveur-http) et `metrics-kv` (Prometheus et kv-go). Depuis la V1.2, l'app Candidatures a les deux siens, internes : `web-candidatures` (avec Caddy) et `metrics-candidatures` (avec Prometheus). Racine (V1.21) a sa sortie à elle, `sortie-racine`, et `metrics-racine`, interne. Tout ce qui est publié l'est sur `127.0.0.1`.
+Réseaux Docker : `front` (Caddy seul, pour publier son port), `back` (Caddy et serveur-http, interne), `monitoring` (Caddy, Prometheus, node-exporter, Grafana, interne), `default` (kv-go seul), et depuis la V1.1 un réseau interne par app pour ses métriques : `metrics-http` (Prometheus et serveur-http) et `metrics-kv` (Prometheus et kv-go). Depuis la V1.2, l'app Candidatures a les deux siens, internes : `web-candidatures` (avec Caddy) et `metrics-candidatures` (avec Prometheus). ntfy et Alertmanager (V1.4) ont `alertes`, `notifications` et `web-ntfy`, internes, et ntfy seul `sortie-ntfy`. Sonde (V1.17) n'a que `metrics-sonde`, interne. Racine (V1.21) a sa sortie à elle, `sortie-racine`, et `metrics-racine`, interne. Tout ce qui est publié l'est sur `127.0.0.1`.
 
 ## Choix de sécurité
 - **Caddy croit l'en-tête `X-Forwarded-For`** (V1.17), mais seulement s'il vient d'une adresse privée. Ses ports ne sont que sur `127.0.0.1` : seuls Tailscale et les programmes du PC le joignent. Un programme du PC pourrait donc mentir sur son adresse dans le journal ; un client du téléphone, non.
